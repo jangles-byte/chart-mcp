@@ -1,7 +1,7 @@
 // Searches for chart palettes that keep a given character AND pass the readability checks in both modes. Writes palettes.json.
 import { build } from 'esbuild'; import fs from 'node:fs';
-await build({ entryPoints: ['src/core/color.ts'], bundle: true, format: 'esm', outfile: '/tmp/loupe-color.mjs', logLevel: 'error' });
-const C = await import('/tmp/loupe-color.mjs?' + Date.now());
+await build({ entryPoints: ['src/core/color.ts'], bundle: true, format: 'esm', outfile: '/tmp/chart-mcp-color.mjs', logLevel: 'error' });
+const C = await import('/tmp/chart-mcp-color.mjs?' + Date.now());
 // hues in display order; c = [min,max] chroma; L = light-mode and dark-mode lightness ranges; seq = hue+chroma; div = cool/warm hues
 const W = [
   { id: 'ledger', name: 'Ledger', hues: [250, 36, 180, 68, 325, 140, 285, 10], c: [.09, .17], seq: [250, .13], div: [250, 34] },

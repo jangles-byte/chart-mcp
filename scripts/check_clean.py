@@ -40,7 +40,7 @@ def check(name, data, private=()):
         out.append(f"is {len(data) / 1e6:.0f} MB, which looks like data")
     if b"\0" in data[:8000]:
         return out
-    built = name.startswith("loupe/web/") or p.name in ("package-lock.json", "uv.lock")
+    built = name.startswith("chart_mcp/web/") or p.name in ("package-lock.json", "uv.lock")
     for i, line in enumerate(data.decode("utf-8", "replace").splitlines(), 1):
         for what, rx in KEYS.items():
             if re.search(rx, line):

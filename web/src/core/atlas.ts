@@ -1,7 +1,7 @@
 import * as d3 from 'd3';
 import { feature, mesh } from 'topojson-client';
-import spell from '../../../loupe/geo.json';
-/** Map outlines, fetched from LOUPE itself the first time a map is drawn. */
+import spell from '../../../chart_mcp/geo.json';
+/** Map outlines, fetched from Chart-MCP itself the first time a map is drawn. */
 export type Shapes = { list: any[]; by: Map<string, any>; edges: any };
 const got: Record<string, Shapes> = {};
 const SRC: Record<string, [() => Promise<any>, string]> = { world: [() => import('world-atlas/countries-50m.json'), 'countries'], us: [() => import('us-atlas/states-10m.json'), 'states'], county: [() => import('us-atlas/counties-10m.json'), 'counties'] };

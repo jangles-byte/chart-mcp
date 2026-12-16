@@ -1,7 +1,7 @@
-# LOUPE: design
+# Chart-MCP: design
 
 **Direction: the contact sheet.** A photographer prints every frame on one sheet, then goes over it with a loupe.
-LOUPE does that to data: it prints every chart the data can make, numbered, on one page. You scan, then lean in.
+Chart-MCP does that to data: it prints every chart the data can make, numbered, on one page. You scan, then lean in.
 
 **Voice.** Paper and ink. A text serif (Iowan Old Style, falling back to Palatino) carries titles and big numbers.
 A monospace carries everything measured: labels, axes, counts. Those are the only two faces. Nothing is bold for decoration.

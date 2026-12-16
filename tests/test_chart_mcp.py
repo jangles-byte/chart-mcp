@@ -20,11 +20,11 @@ def load(path, name):
 
 
 make, clean = load(ROOT / "samples/make.py", "make"), load(ROOT / "scripts/check_clean.py", "check_clean")
-from loupe import files  # noqa: E402
-from loupe.data import DataError, Store  # noqa: E402
-from loupe.patterns.find import find_patterns  # noqa: E402
-from loupe.query import Engine  # noqa: E402
-from loupe.state import Session  # noqa: E402
+from chart_mcp import files  # noqa: E402
+from chart_mcp.data import DataError, Store  # noqa: E402
+from chart_mcp.patterns.find import find_patterns  # noqa: E402
+from chart_mcp.query import Engine  # noqa: E402
+from chart_mcp.state import Session  # noqa: E402
 
 
 @pytest.fixture(scope="module")
@@ -117,7 +117,7 @@ def test_source_file_is_untouched(demo):
 def test_only_this_computers_own_page_gets_an_answer():
     from starlette.testclient import TestClient
 
-    from loupe.server import build
+    from chart_mcp.server import build
     web = TestClient(build(8865), base_url="http://127.0.0.1:8865")
     assert web.get("/api/state").status_code == 200
     assert web.get("/api/state", headers={"host": "evil.example.com"}).status_code == 403
@@ -125,6 +125,30 @@ def test_only_this_computers_own_page_gets_an_answer():
     assert web.post("/api/sql", content="{}", headers={"content-type": "text/plain"}).status_code == 415
     r = web.post("/api/export", json={"path": str(ROOT / "leak.csv"), "chart": "c1"})
     assert r.status_code == 400 and not (ROOT / "leak.csv").exists()
+
+
+def test_a_picture_still_comes_when_an_old_tab_cannot_draw_it():
+    import asyncio
+
+    from chart_mcp.look import Looker
+
+    class Tab:
+        listeners = {1}
+
+        def tell(self, _, want):
+            looker.deliver(want["id"], {"error": "old tab"})
+
+    async def drawn(want):
+        return b"picture", {}
+
+    async def broken(want):
+        raise RuntimeError("no browser")
+    looker = Looker(Tab(), 0)
+    looker.hidden = drawn
+    assert asyncio.run(looker.shoot({"view": "sheet"}))[0] == b"picture"
+    looker.hidden = broken
+    with pytest.raises(RuntimeError, match="old tab"):
+        asyncio.run(looker.shoot({"view": "sheet"}))
 
 
 # ---- patterns ---------------------------------------------------------------

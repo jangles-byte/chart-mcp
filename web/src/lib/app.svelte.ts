@@ -19,10 +19,10 @@ class App {
   chart = $derived(this.s?.open ? this.s.charts[this.s.open] ?? null : null);
 
   async post(path: string, body: any): Promise<any> {
-    const r = await fetch('/api/' + path, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) }), j = await r.json().catch(() => ({ error: 'LOUPE gave an answer that couldn’t be read.' }));
+    const r = await fetch('/api/' + path, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) }), j = await r.json().catch(() => ({ error: 'Chart-MCP gave an answer that couldn’t be read.' }));
     if (!r.ok || j?.error) throw Error(j?.error || 'That didn’t work.'); return j;
   }
-  async act(body: any): Promise<any> { try { const r = await this.post('act', body); await this.pull(); return r; } catch (e: any) { this.say(e.message === 'Failed to fetch' ? 'LOUPE isn’t running.' : e.message, true); return null; } }
+  async act(body: any): Promise<any> { try { const r = await this.post('act', body); await this.pull(); return r; } catch (e: any) { this.say(e.message === 'Failed to fetch' ? 'Chart-MCP isn’t running.' : e.message, true); return null; } }
   #t: any; say(text: string, bad = false) { this.toast = { text, bad }; clearTimeout(this.#t); this.#t = setTimeout(() => (this.toast = null), bad ? 7000 : 3200); }
   #pulling: Promise<void> | null = null; #again = false;
   pull(): Promise<void> {
@@ -30,7 +30,7 @@ class App {
     this.#pulling = (async () => { do { this.#again = false; const s = await (await fetch('/api/state')).json(); if (this.s && s.rev < this.s.rev) forget(); const gone = this.s && this.s.datasets.some(d => !s.datasets.some((q: Dataset) => q.id === d.id)); if (gone) forget(); const a = s.activity[s.activity.length - 1], b = this.s?.activity[this.s.activity.length - 1]; if (a && a.who === 'Claude' && this.s && a.at !== b?.at) this.claude = Date.now(); this.s = s; this.settle(); } while (this.#again); })().finally(() => { this.#pulling = null; });
     return this.#pulling;
   }
-  listen() { if (quiet) return; const es = new EventSource('/api/events'); es.addEventListener('state', () => { this.offline = false; this.pull(); }); es.addEventListener('busy', e => { this.busy = JSON.parse((e as MessageEvent).data).text; }); es.addEventListener('capture', async e => { const want = JSON.parse((e as MessageEvent).data); let out: any; try { out = await (window as any).loupeCapture(want); } catch (x: any) { out = { error: x.message }; } this.post('captured', { id: want.id, ...out }).catch(() => { }); }); es.onerror = () => { this.offline = true; }; }
+  listen() { if (quiet) return; const es = new EventSource('/api/events'); let build = ''; es.addEventListener('hello', e => { const b = JSON.parse((e as MessageEvent).data).build; if (build && b !== build) location.reload(); build = b; }); es.addEventListener('state', () => { this.offline = false; this.pull(); }); es.addEventListener('busy', e => { this.busy = JSON.parse((e as MessageEvent).data).text; }); es.addEventListener('capture', async e => { const want = JSON.parse((e as MessageEvent).data); let out: any; try { out = await (window as any).chartCapture(want); } catch (x: any) { out = { error: x.message }; } this.post('captured', { id: want.id, ...out }).catch(() => { }); }); es.onerror = () => { this.offline = true; }; }
 
   // ---- charts
   def(c: Chart): Def { return byId[c.type]; }

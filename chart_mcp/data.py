@@ -2,7 +2,7 @@
 
 Two DuckDB connections. `loader` may read files. `main` has no disk or network access at all,
 and every chart query and every SQL query runs there, so a query can never reach a file.
-Nothing is written to disk: spilling is off, there is no cache, and closing LOUPE forgets everything.
+Nothing is written to disk: spilling is off, there is no cache, and closing Chart-MCP forgets everything.
 """
 import json
 import math
@@ -17,9 +17,9 @@ import pyarrow as pa
 from . import files
 from .geo import COUNTRIES, STATES
 
-MEM = os.environ.get("LOUPE_MEMORY", "2GB")
-THREADS = int(os.environ.get("LOUPE_THREADS", "2"))
-MAX_ROWS_BYTES = int(os.environ.get("LOUPE_MAX_LOAD_MB", "900")) * 1_000_000
+MEM = os.environ.get("CHART_MCP_MEMORY", "2GB")
+THREADS = int(os.environ.get("CHART_MCP_THREADS", "2"))
+MAX_ROWS_BYTES = int(os.environ.get("CHART_MCP_MAX_LOAD_MB", "900")) * 1_000_000
 
 SECRET_COL = re.compile(
     r"(passw|passwd|secret|api[_\- ]?key|private[_\- ]?key|access[_\- ]?key|auth[_\- ]?token|"
@@ -73,14 +73,14 @@ class Store:
             try:
                 return self.main.execute(sql, params or []).fetchall()
             except duckdb.OutOfMemoryException:
-                raise DataError("That needs more memory than LOUPE's limit. Filter it, or load fewer columns.")
+                raise DataError("That needs more memory than Chart-MCP's limit. Filter it, or load fewer columns.")
 
     def table(self, sql):
         with self.lock:
             try:
                 return self.main.execute(sql).to_arrow_table()
             except duckdb.OutOfMemoryException:
-                raise DataError("That needs more memory than LOUPE's limit. Filter it, or load fewer columns.")
+                raise DataError("That needs more memory than Chart-MCP's limit. Filter it, or load fewer columns.")
 
     def get(self, ds_id):
         if ds_id not in self.sets:
@@ -142,7 +142,7 @@ class Store:
 
     def _open_sqlite(self, real, base, table, size):
         # Read the bytes once into memory. The file is never opened as a database, so a program
-        # that is writing to it can't be blocked by LOUPE.
+        # that is writing to it can't be blocked by Chart-MCP.
         if size > 700_000_000:
             raise DataError("That SQLite file is over 700 MB. Export the table you want as Parquet or CSV.")
         with open(real, "rb") as f:
@@ -168,7 +168,7 @@ class Store:
                 if rows:
                     out.append(self._from_rows(f"{base} {n}" if len(names) > 1 else base, cols, rows, real, "sqlite"))
             if not out:
-                raise DataError("That database has no rows LOUPE can show.")
+                raise DataError("That database has no rows Chart-MCP can show.")
             return out
         except sqlite3.DatabaseError:
             raise DataError("That database was mid-write or is damaged. Try again in a moment.")
@@ -235,7 +235,7 @@ class Store:
             try:
                 self.main.execute(f"CREATE TABLE {q(ds_id)} AS SELECT * FROM _incoming")
             except duckdb.OutOfMemoryException:
-                raise DataError("That file is too big for LOUPE's memory limit.")
+                raise DataError("That file is too big for Chart-MCP's memory limit.")
             finally:
                 self.main.unregister("_incoming")
             return self._finish(ds_id, name, path, kind, sampled, sql)
@@ -285,7 +285,7 @@ class Store:
         cols = self._schema(ds_id)
         if gone and len(gone) >= len(cols):
             self.main.execute(f"DROP TABLE {q(ds_id)}")
-            raise DataError("Every column in that file looks like keys or passwords, so LOUPE won't load it.")
+            raise DataError("Every column in that file looks like keys or passwords, so Chart-MCP won't load it.")
         for c in gone:
             self.main.execute(f"ALTER TABLE {q(ds_id)} DROP COLUMN {q(c)}")
         return gone
@@ -416,7 +416,7 @@ class Store:
                         ctes.add(m["key"].lower())
                 fn = o.get("function_name")
                 if fn and self.BAD_FN.match(fn):
-                    raise DataError(f"{fn} isn't allowed here. Queries can only use datasets that are open in LOUPE.")
+                    raise DataError(f"{fn} isn't allowed here. Queries can only use datasets that are open in Chart-MCP.")
                 for v in o.values():
                     walk(v)
             elif isinstance(o, list):

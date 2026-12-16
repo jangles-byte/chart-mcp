@@ -11,7 +11,7 @@ export const metaOf = (ds: any): Meta => ({ cols: Object.fromEntries(ds.columns.
 // ---- asking the engine: requests made in the same moment travel together, and answers are kept while the tab is open
 const cache = new Map<string, Promise<any>>(); let queue: { key: string; req: any; ok: (v: any) => void }[] = [], timer: any = null, busy = 0;
 export const forget = () => cache.clear();
-function pump() { timer = null; while (queue.length && busy < 3) { const b = queue.splice(0, 6); busy++; fetch('/api/frames', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ frames: b.map(q => q.req) }) }).then(r => r.json()).then(r => b.forEach((q, i) => { const a = r.frames ? r.frames[i] : Array.isArray(r) ? r[i] : { error: r.error || 'LOUPE stopped answering.' }; if (a.error) cache.delete(q.key); q.ok(a); })).catch(() => b.forEach(q => { cache.delete(q.key); q.ok({ error: 'LOUPE isn’t running. Start it again, then reload.' }); })).finally(() => { busy--; pump(); }); } }
+function pump() { timer = null; while (queue.length && busy < 3) { const b = queue.splice(0, 6); busy++; fetch('/api/frames', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ frames: b.map(q => q.req) }) }).then(r => r.json()).then(r => b.forEach((q, i) => { const a = r.frames ? r.frames[i] : Array.isArray(r) ? r[i] : { error: r.error || 'Chart-MCP stopped answering.' }; if (a.error) cache.delete(q.key); q.ok(a); })).catch(() => b.forEach(q => { cache.delete(q.key); q.ok({ error: 'Chart-MCP isn’t running. Start it again, then reload.' }); })).finally(() => { busy--; pump(); }); } }
 export function ask(req: any): Promise<any> { const key = JSON.stringify(req); let p = cache.get(key); if (!p) { p = new Promise(ok => queue.push({ key, req, ok })); cache.set(key, p); if (cache.size > 600) cache.delete(cache.keys().next().value!); timer ??= setTimeout(pump, 0); } return p; }
 
 export async function framesFor(ch: Chart, meta: Meta, extra: any[] = []) {
@@ -37,7 +37,7 @@ function notes(c: Ctx, ch: Chart) {
 }
 /** Anything the reader should know about which rows are drawn. */
 export function caveats(data: Record<string, any>, ds: any, filter: any[] = []): string[] {
-  const out = new Set<string>(filter.map(f => `Showing only rows where ${filterText(f)}`)); if (ds?.sampled > 1) out.add(`This file was too big to load whole: LOUPE loaded about 1 row in ${ds.sampled}`);
+  const out = new Set<string>(filter.map(f => `Showing only rows where ${filterText(f)}`)); if (ds?.sampled > 1) out.add(`This file was too big to load whole: Chart-MCP loaded about 1 row in ${ds.sampled}`);
   for (const d of Object.values(data)) { const m = d?.meta; if (!m) continue; if (m.sampled) out.add(`Drawn from an even sample of ${m.used.toLocaleString()} of ${m.total.toLocaleString()} rows`); if (m.folded) for (const v of Object.values(m.folded)) out.add(`${v} smaller group${v === 1 ? ' is' : 's are'} folded or left out`); if (m.part) out.add(`The ${m.part.which} ${m.part.step} ${/and/.test(m.part.which) ? 'are' : 'is'} left out for being only part full`); if (m.cut) out.add('Only the most recent part is drawn'); if (m.outside) out.add(`${m.outside.toLocaleString()} rows fall outside the range shown`); if (m.filled) out.add(`${m.filled.toLocaleString()} empty time steps were filled in`); }
   return [...out];
 }

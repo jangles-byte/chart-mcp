@@ -1,7 +1,8 @@
 """Pictures of charts, so Claude can see them.
 
-First choice: the LOUPE tab that's already open draws the chart and hands the picture over, so what Claude
-sees is what's on screen. If no tab answers, a hidden browser draws it and closes. Pictures stay in memory."""
+First choice: the Chart-MCP tab that's already open draws the chart and hands the picture over, so what Claude
+sees is what's on screen. If no tab answers, or the tab can't draw it (it may be left over from an older version),
+a hidden browser draws it and closes. Pictures stay in memory."""
 import asyncio
 import base64
 import itertools
@@ -30,6 +31,11 @@ class Looker:
                 return await asyncio.wait_for(fut, 9)
             except asyncio.TimeoutError:
                 pass
+            except RuntimeError as tab:
+                try:
+                    return await self.hidden(want)
+                except Exception:
+                    raise tab from None
             finally:
                 self.waiting.pop(rid, None)
         return await self.hidden(want)
@@ -54,12 +60,12 @@ class Looker:
                     except Exception:
                         continue
                 if not browser:
-                    raise RuntimeError("Open LOUPE in a browser tab so Claude can see it, or install Chrome.")
+                    raise RuntimeError("Open Chart-MCP in a browser tab so Claude can see it, or install Chrome.")
                 try:
                     page = await browser.new_page(viewport={"width": 1440, "height": 900})
                     await page.goto(f"http://127.0.0.1:{self.port}/?quiet=1")
-                    await page.wait_for_function("window.loupeReady === true", timeout=20000)
-                    r = await page.evaluate("w => window.loupeCapture(w)", want)
+                    await page.wait_for_function("window.chartReady === true", timeout=20000)
+                    r = await page.evaluate("w => window.chartCapture(w)", want)
                     if r.get("error"):
                         raise RuntimeError(r["error"])
                     return unpack(r)

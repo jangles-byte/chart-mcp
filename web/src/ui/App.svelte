@@ -16,7 +16,7 @@
 {#if app.ready && app.s}
   <div class="app">
     <header>
-      <button class="mark" onclick={() => app.act({ do: 'view', view: 'sheet' })} aria-label="LOUPE, back to the sheet">LOUPE</button>
+      <button class="mark" onclick={() => app.act({ do: 'view', view: 'sheet' })} aria-label="Chart-MCP, back to the sheet">Chart-MCP</button>
       <nav aria-label="Views">
         {#each views as [v, n]}<button class:on={app.s.view === v} aria-current={app.s.view === v ? 'page' : undefined} disabled={!app.ds || (v === 'chart' && !app.s.open)} onclick={() => app.act({ do: 'view', view: v, ...(v === 'chart' ? { chart: app.s!.open } : {}) })}>{n}{#if v === 'board' && app.s.board.length}<i>{app.s.board.length}</i>{/if}</button>{/each}
       </nav>
@@ -30,7 +30,7 @@
       </div>
     </header>
     {#if !app.s.datasets.length}
-      <main class="first scroll"><div><h1>Pick some data.</h1><p>LOUPE reads it, draws every chart it can make, and never saves a copy.</p></div><Browse /></main>
+      <main class="first scroll"><div><h1>Pick some data.</h1><p>Chart-MCP reads it, draws every chart it can make, and never saves a copy.</p></div><Browse /></main>
     {:else}
       <Rail />
       <main class="scroll">{#if app.s.view === 'chart' && app.chart}<ChartView chart={app.chart} />{:else if app.s.view === 'board'}<Board />{:else if app.s.view === 'findings'}<Findings />{:else}<Sheet />{/if}</main>
@@ -42,8 +42,8 @@
   {#if app.sharing}<Share />{/if}
   {#if app.colours}<Colours />{/if}
   {#if app.command}<Command />{/if}
-{:else if app.ready}<div class="down"><h1>LOUPE isn’t running.</h1><p class="cap">Open LOUPE.command, then reload this page.</p></div>{/if}
-{#if app.offline && app.s}<div class="note bad" role="alert">LOUPE stopped. Start it again and this page will reconnect. Open data will need picking again.</div>
+{:else if app.ready}<div class="down"><h1>Chart-MCP isn’t running.</h1><p class="cap">Open Chart-MCP.command, then reload this page.</p></div>{/if}
+{#if app.offline && app.s}<div class="note bad" role="alert">Chart-MCP stopped. Start it again and this page will reconnect. Open data will need picking again.</div>
 {:else if app.toast}<div class="note" class:bad={app.toast.bad} role="status">{app.toast.text}</div>
 {:else if app.busy}<div class="note" role="status">{app.busy}…</div>{/if}
 <style>

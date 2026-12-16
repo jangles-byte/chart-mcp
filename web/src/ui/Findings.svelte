@@ -4,10 +4,10 @@
   const good = $derived((f?.found ?? []).filter((x: any) => x.held)), bad = $derived((f?.found ?? []).filter((x: any) => !x.held));
   const open = (x: any) => app.make(x.chart.type, x.chart.fields, { params: x.chart.params, note: x.text, filter: x.chart.filter, marks: x.chart.marks });
 </script>
-<header><h1>Patterns</h1><p>LOUPE looks for links, trends, cycles, shifts, odd points and groups, then checks each one on rows it hadn’t used to find it.</p>
+<header><h1>Patterns</h1><p>Chart-MCP looks for links, trends, cycles, shifts, odd points and groups, then checks each one on rows it hadn’t used to find it.</p>
   <div class="go"><label><span class="cap">Looking for</span><select bind:value={target} aria-label="What to look for"><option value="">anything</option>{#each app.ds!.columns.filter((c: any) => c.type === 'number' || c.type === 'category') as c}<option value={c.name}>what goes with {pretty(c.name)}</option>{/each}</select></label><button class="btn main" disabled={!!app.busy} onclick={() => app.find(target || undefined)}>{f ? 'Look again' : 'Find patterns'}</button></div></header>
 {#if f}
-  <section><h2>{good.length ? `${good.length} held up` : 'Nothing held up'}</h2>{#if !good.length}<p class="cap">LOUPE tried {f.tried} things. None of them stood out from chance and held up on the rows kept back.</p>{/if}
+  <section><h2>{good.length ? `${good.length} held up` : 'Nothing held up'}</h2>{#if !good.length}<p class="cap">Chart-MCP tried {f.tried} things. None of them stood out from chance and held up on the rows kept back.</p>{/if}
     <ol>{#each good as x, i}<li><button onclick={() => open(x)}><div class="th">{#if byId[x.chart.type]}<Thumb type={x.chart.type} fields={x.chart.fields} params={x.chart.params} ds={f.ds} />{/if}</div><div><h3>{x.text}</h3><p class="cap">{x.proof}</p></div><em>{String(i + 1).padStart(2, '0')}</em></button></li>{/each}</ol></section>
   {#if bad.length}<section><button class="quiet" aria-expanded={weak} onclick={() => (weak = !weak)}>{weak ? 'Hide' : 'Show'} {bad.length} that didn’t hold up</button>{#if weak}<ol class="weak">{#each bad as x}<li><button onclick={() => open(x)}><div class="th"></div><div><h3>{x.text}</h3><p class="cap">{x.proof}</p></div></button></li>{/each}</ol>{/if}</section>{/if}
   {#if f.same?.length}<p class="cap foot" style="padding-bottom:0">{f.same.join(" ")}</p>{/if}

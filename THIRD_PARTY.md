@@ -1,6 +1,6 @@
 # Third-party code
 
-The built page in `loupe/web/` includes these libraries and map files, under their own licences. Python packages are installed separately and aren't included here.
+The built page in `chart_mcp/web/` includes these libraries and map files, under their own licences. Python packages are installed separately and aren't included here.
 
 ## svelte 5.61.1 (MIT)
 

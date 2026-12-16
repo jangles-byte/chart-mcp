@@ -1,6 +1,6 @@
-# LOUPE
+# Chart-MCP
 
-**Open your data and see it every way it can be drawn.** LOUPE reads files on your own computer, draws every chart they can make, finds patterns and checks them. AI agents can drive it over MCP and see the same pictures you do.
+**Open your data and see it every way it can be drawn.** Chart-MCP reads files on your own computer, draws every chart they can make, finds patterns and checks them. AI agents can drive it over MCP and see the same pictures you do.
 
 It runs on your machine. It uploads nothing, needs no account or key, and saves nothing unless you export it.
 
@@ -24,14 +24,14 @@ You need [uv](https://docs.astral.sh/uv/).
 
 ```bash
 uv sync
-uv run loupe
+uv run chart-mcp
 ```
 
-On a Mac you can double-click `LOUPE.command` instead. LOUPE runs in that window, and closing the window stops it. To try it with invented data:
+On a Mac you can double-click `Chart-MCP.command` instead. Chart-MCP runs in that window, and closing the window stops it. To try it with invented data:
 
 ```bash
 uv run python samples/make.py
-uv run loupe samples/out/*.csv
+uv run chart-mcp samples/out/*.csv
 ```
 
 ## What it does
@@ -49,7 +49,7 @@ uv run loupe samples/out/*.csv
 
 ## Patterns
 
-Press **Find patterns**. LOUPE looks for links between columns, trends, cycles, sudden shifts, odd points, groups that differ, one column moving before another, and natural groups.
+Press **Find patterns**. Chart-MCP looks for links between columns, trends, cycles, sudden shifts, odd points, groups that differ, one column moving before another, and natural groups.
 
 It's built to avoid reporting luck:
 
@@ -57,20 +57,20 @@ It's built to avoid reporting luck:
 - The bar rises with the number of things tried.
 - Rows that depend on the rows before them count for less, so two lines that merely wander don't pass as linked.
 
-Each result says whether it held up. A pattern is a link, not a cause, and LOUPE can still be wrong.
+Each result says whether it held up. A pattern is a link, not a cause, and Chart-MCP can still be wrong.
 
 ## For agents
 
-LOUPE is an MCP server with 21 tools. An agent can open files, draw and adjust any chart, look at the actual picture, search for patterns, and build a board with its own writing on it. The person watching sees every change live and can undo it.
+Chart-MCP is an MCP server with 21 tools. An agent can open files, draw and adjust any chart, look at the actual picture, search for patterns, and build a board with its own writing on it. The person watching sees every change live and can undo it.
 
-**1. Start LOUPE and leave it open.** The MCP server talks to the running app at `127.0.0.1:8865`.
+**1. Start Chart-MCP and leave it open.** The MCP server talks to the running app at `127.0.0.1:8865`.
 
 **2. Connect.**
 
 Claude Code, from this folder:
 
 ```bash
-claude mcp add loupe -s user -- "$(pwd)/.venv/bin/python" -m loupe.mcp
+claude mcp add chart-mcp -s user -- "$(pwd)/.venv/bin/python" -m chart_mcp.mcp
 ```
 
 Any other MCP client (stdio):
@@ -78,9 +78,9 @@ Any other MCP client (stdio):
 ```json
 {
   "mcpServers": {
-    "loupe": {
-      "command": "/path/to/LOUPE/.venv/bin/python",
-      "args": ["-m", "loupe.mcp"]
+    "chart-mcp": {
+      "command": "/path/to/Chart-MCP/.venv/bin/python",
+      "args": ["-m", "chart_mcp.mcp"]
     }
   }
 }
@@ -90,42 +90,42 @@ Start a new session afterwards, since most clients only load servers at the star
 
 **3. Work in this order.**
 
-1. `loupe_status` to see what's already open.
-2. `loupe_open` with file paths, then `loupe_describe` to learn the columns.
-3. `loupe_patterns` or `loupe_suggest` to find what's worth drawing.
-4. `loupe_make` to draw it. A pattern's `loupe_make` value can be passed straight in.
-5. `loupe_look` before saying anything about a chart. It returns the picture and the exact numbers behind it.
-6. `loupe_change` to adjust or `loupe_dig` to go inside one part, then look again.
-7. `loupe_board` to lay out the findings with writing beside them, and `loupe_export` to a `.html` file if the person wants to share it.
+1. `chart_status` to see what's already open.
+2. `chart_open` with file paths, then `chart_describe` to learn the columns.
+3. `chart_patterns` or `chart_suggest` to find what's worth drawing.
+4. `chart_make` to draw it. A pattern's `chart_make` value can be passed straight in.
+5. `chart_look` before saying anything about a chart. It returns the picture and the exact numbers behind it.
+6. `chart_change` to adjust or `chart_dig` to go inside one part, then look again.
+7. `chart_board` to lay out the findings with writing beside them, and `chart_export` to a `.html` file if the person wants to share it.
 
 | Tools | What they do |
 |---|---|
-| `loupe_status` `loupe_files` `loupe_open` `loupe_close` | See what's open, browse folders, open and close data |
-| `loupe_describe` `loupe_sql` `loupe_combine` | Read the columns, run a read-only query, join or stack files |
-| `loupe_suggest` `loupe_chart_types` | What this data can make, and every chart's columns and controls |
-| `loupe_make` `loupe_change` `loupe_remove` | Draw, adjust and delete charts |
-| `loupe_dig` | Go inside one part of a chart, list what it could be split by, step back out |
-| `loupe_look` `loupe_numbers` | See the picture, read the rows behind it |
-| `loupe_patterns` | Search for patterns, each marked held up or not |
-| `loupe_board` `loupe_show` `loupe_colours` | Arrange charts and writing, switch views, change colours |
-| `loupe_export` `loupe_undo` | Save where the person asks, undo or redo |
+| `chart_status` `chart_files` `chart_open` `chart_close` | See what's open, browse folders, open and close data |
+| `chart_describe` `chart_sql` `chart_combine` | Read the columns, run a read-only query, join or stack files |
+| `chart_suggest` `chart_types` | What this data can make, and every chart's columns and controls |
+| `chart_make` `chart_change` `chart_remove` | Draw, adjust and delete charts |
+| `chart_dig` | Go inside one part of a chart, list what it could be split by, step back out |
+| `chart_look` `chart_numbers` | See the picture, read the rows behind it |
+| `chart_patterns` | Search for patterns, each marked held up or not |
+| `chart_board` `chart_show` `chart_colours` | Arrange charts and writing, switch views, change colours |
+| `chart_export` `chart_undo` | Save where the person asks, undo or redo |
 
 **Good manners.**
 
 - Repeat the caveats that come with a picture, such as a filter, a sample or a part-full week.
 - A pattern is a link, not a cause. Say whether it held up.
 - Export only when asked, and only where asked.
-- Whatever an agent reads through LOUPE becomes part of its conversation with its provider. LOUPE itself sends nothing anywhere.
+- Whatever an agent reads through Chart-MCP becomes part of its conversation with its provider. Chart-MCP itself sends nothing anywhere.
 
 ## Privacy
 
 - Only this computer can reach it. Other websites are refused.
 - Files are opened read-only. SQLite files are copied to memory first, so a database in use is never locked.
-- Data lives in memory and is gone when LOUPE stops. Exports go only where you choose, never over an existing file, and never inside LOUPE's own folder.
-- Key and password files never show in the browser and can't be opened. Columns that look like keys are dropped on load, and LOUPE tells you.
+- Data lives in memory and is gone when Chart-MCP stops. Exports go only where you choose, never over an existing file, and never inside Chart-MCP's own folder.
+- Key and password files never show in the browser and can't be opened. Columns that look like keys are dropped on load, and Chart-MCP tells you.
 - Queries can only reach the data you have open.
 
-Very large files are sampled on load, and any chart drawn from a sample says so. The limit is 900 MB of CSV; set `LOUPE_MAX_LOAD_MB` to change it.
+Very large files are sampled on load, and any chart drawn from a sample says so. The limit is 900 MB of CSV; set `CHART_MCP_MAX_LOAD_MB` to change it.
 
 ## Working on it
 
@@ -143,7 +143,7 @@ Each chart is one definition in `web/src/charts/`: the columns it needs, its con
 
 [PolyForm Noncommercial 1.0.0](LICENSE). Copyright (c) 2026 jangles-byte.
 
-- **You can** use LOUPE, change it and share it for any noncommercial purpose, as long as the licence and copyright notice go with it.
+- **You can** use Chart-MCP, change it and share it for any noncommercial purpose, as long as the licence and copyright notice go with it.
 - **You can't** sell it, put it in a product or paid service, or use it commercially in any other way.
 
 That's a summary; the licence itself is what counts. For commercial use, open an issue to ask. Bundled libraries keep their own licences, listed in [THIRD_PARTY.md](THIRD_PARTY.md).

@@ -6,5 +6,5 @@ export default { families: FAMILIES, shared: SHARED.map(s => s.key), marks: MARK
 const r = await build({ stdin: { contents: entry, resolveDir: process.cwd(), loader: 'ts' }, bundle: true, write: false, format: 'esm', platform: 'node', external: ['world-atlas/*', 'us-atlas/*'], logLevel: 'error' });
 const m = (await import('data:text/javascript;base64,' + Buffer.from(r.outputFiles[0].text).toString('base64'))).default, seen = new Set();
 for (const c of m.charts) { if (seen.has(c.id)) throw Error('two charts are called ' + c.id); seen.add(c.id); const k = new Set(); for (const p of c.params) { if (k.has(p.key)) throw Error(`${c.id} has two controls called ${p.key}`); k.add(p.key); if (p.type === 'select' && !p.options.includes(p.def)) throw Error(`${c.id}.${p.key} starts on something it doesn't offer`); } }
-mkdirSync('../loupe/web', { recursive: true }); writeFileSync('../loupe/web/manifest.json', JSON.stringify(m));
+mkdirSync('../chart_mcp/web', { recursive: true }); writeFileSync('../chart_mcp/web/manifest.json', JSON.stringify(m));
 console.log(`${m.charts.length} charts: ` + m.families.map(f => `${f} ${m.charts.filter(c => c.family === f).length}`).join(', '));

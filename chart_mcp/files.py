@@ -43,11 +43,11 @@ def check(path: str) -> str:
         raise FileRefused("That file doesn't exist.")
     for name in (os.path.basename(path), os.path.basename(real)):
         if is_secret(name):
-            raise FileRefused("That looks like a key or password file. LOUPE never opens those.")
+            raise FileRefused("That looks like a key or password file. Chart-MCP never opens those.")
     if any(p.startswith(".") for p in real.split(os.sep) if p):
-        raise FileRefused("That file is inside a hidden folder. LOUPE doesn't open those.")
+        raise FileRefused("That file is inside a hidden folder. Chart-MCP doesn't open those.")
     if not kind_of(real):
-        raise FileRefused("LOUPE reads CSV, TSV, Parquet, JSON, Excel and SQLite files.")
+        raise FileRefused("Chart-MCP reads CSV, TSV, Parquet, JSON, Excel and SQLite files.")
     return real
 
 
@@ -73,13 +73,13 @@ def browse(path: str | None = None, query: str = ""):
     if not os.path.isdir(path):
         raise FileRefused("That folder doesn't exist.")
     if any(p.startswith(".") for p in path.split(os.sep) if p):
-        raise FileRefused("LOUPE doesn't look inside hidden folders.")
+        raise FileRefused("Chart-MCP doesn't look inside hidden folders.")
     dirs, files, other = [], [], 0
     q = query.lower()
     try:
         entries = list(os.scandir(path))
     except PermissionError:
-        raise FileRefused("macOS won't let LOUPE read that folder.")
+        raise FileRefused("macOS won't let Chart-MCP read that folder.")
     for e in entries:
         if e.name.startswith("."):
             continue

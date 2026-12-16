@@ -2,7 +2,7 @@
   import { app } from '../lib/app.svelte'; import * as cap from '../lib/capture'; import { metaOf, titleOf } from '../core/render';
   const board = app.sharing === 'board', c = board ? null : app.chart!, s = app.s!, title = board ? s.board_title : titleOf(c!, metaOf(s.datasets.find(d => d.id === c!.ds)));
   let note = $state(board ? s.board_note : c!.note), by = $state(''), numbers = $state(false), busy = $state(''), first: HTMLTextAreaElement;
-  const file = title.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'loupe', touch = typeof navigator.share === 'function';
+  const file = title.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'chart-mcp', touch = typeof navigator.share === 'function';
   const keep = async () => { if (note !== (board ? app.s!.board_note : app.s!.charts[c!.id].note)) await app.act(board ? { do: 'board', note } : { do: 'tweak', chart: c!.id, note }); };
   const bytes = (url: string) => Uint8Array.from(atob(url.split(',')[1]), q => q.charCodeAt(0));
   async function make(kind: 'html' | 'png'): Promise<File> {

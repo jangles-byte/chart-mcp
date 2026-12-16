@@ -1,7 +1,8 @@
-"""LOUPE's local server. Answers only this computer, and only its own page and MCP server."""
+"""Chart-MCP's local server. Answers only this computer, and only its own page and MCP server."""
 import argparse
 import asyncio
 import contextlib
+import hashlib
 import json
 import math
 import mimetypes
@@ -24,7 +25,7 @@ from .query import Engine
 from .state import Session
 
 WEB = Path(__file__).parent / "web"
-PORT = int(os.environ.get("LOUPE_PORT", "8865"))
+PORT = int(os.environ.get("CHART_MCP_PORT", "8865"))
 
 
 def to_json(o):
@@ -70,7 +71,7 @@ def build(port=PORT):
                 return J({"error": "wrong address"}, 403)
             org = req.headers.get("origin")
             if org and org not in origins or req.headers.get("sec-fetch-site") in ("cross-site", "same-site"):
-                return J({"error": "LOUPE only answers its own page."}, 403)
+                return J({"error": "Chart-MCP only answers its own page."}, 403)
             try:
                 if req.method == "POST":
                     if "application/json" not in req.headers.get("content-type", ""):
@@ -92,7 +93,7 @@ def build(port=PORT):
         return J(await run_in_threadpool(files.browse, b.get("path"), b.get("query", "")))
 
     async def act(req, b):
-        who = "Claude" if req.headers.get("x-loupe-caller") == "claude" else "you"
+        who = "Claude" if req.headers.get("x-chart-mcp-caller") == "claude" else "you"
         slow = b.get("do") in ("open", "derive", "join", "stack", "select", "tweak", "make", "dig")
         return J(await run_in_threadpool(session.act, b, who) if slow else session.act(b, who))
 
@@ -130,30 +131,30 @@ def build(port=PORT):
         if b.get("show", True):
             session.s["view"] = "findings"
         session.rev += 1
-        session.log("Claude" if req.headers.get("x-loupe-caller") == "claude" else "you", "looked for patterns")
+        session.log("Claude" if req.headers.get("x-chart-mcp-caller") == "claude" else "you", "looked for patterns")
         session.tell()
         return J(r)
 
     async def look(req, b):
         png, details = await looker.shoot(b)
-        return Response(png, media_type="image/png", headers={"x-loupe-details": json.dumps(details)[:30000].encode("ascii", "replace").decode()})
+        return Response(png, media_type="image/png", headers={"x-chart-mcp-details": json.dumps(details)[:30000].encode("ascii", "replace").decode()})
 
     async def captured(req, b):
         looker.deliver(b["id"], b)
         return J({"ok": True})
 
     def allowed(path, kinds):
-        """Where an export may go: where it was asked for, never inside LOUPE or over an existing file."""
+        """Where an export may go: where it was asked for, never inside Chart-MCP or over an existing file."""
         path = os.path.realpath(os.path.expanduser(path))
         home = os.path.realpath(Path(__file__).parent.parent)
         if path == home or path.startswith(home + os.sep):
-            raise DataError("LOUPE never saves data inside its own folder. Pick somewhere else.")
+            raise DataError("Chart-MCP never saves data inside its own folder. Pick somewhere else.")
         if Path(path).suffix.lower() not in kinds:
             raise DataError(f"This exports as {', '.join(kinds)}.")
         if not os.path.isdir(os.path.dirname(path)):
             raise DataError("That folder doesn't exist.")
         if os.path.lexists(path):
-            raise DataError("There's already a file with that name. LOUPE won't replace it.")
+            raise DataError("There's already a file with that name. Chart-MCP won't replace it.")
         return path
 
     def write(path, data):
@@ -161,7 +162,7 @@ def build(port=PORT):
             with open(path, "xb") as f:
                 f.write(data)
         except FileExistsError:
-            raise DataError("There's already a file with that name. LOUPE won't replace it.") from None
+            raise DataError("There's already a file with that name. Chart-MCP won't replace it.") from None
         except OSError as e:
             raise DataError(f"Couldn't save there: {e.strerror}.") from None
         return {"path": path, "bytes": len(data)}
@@ -188,7 +189,9 @@ def build(port=PORT):
 
         async def stream():
             try:
-                yield "retry: 1000\n\nevent: state\ndata: {}\n\n"
+                # a tab left open through an update hears a new build and reloads itself
+                build = hashlib.sha1((WEB / "app.js").read_bytes()).hexdigest()[:12]
+                yield f'retry: 1000\n\nevent: hello\ndata: {{"build": "{build}"}}\n\nevent: state\ndata: {{}}\n\n'
                 while True:
                     try:
                         ev, data = await asyncio.wait_for(queue.get(), 15)
@@ -226,7 +229,7 @@ def warm():
 
 
 def main():
-    ap = argparse.ArgumentParser(prog="loupe", description="Open LOUPE in your browser. Closing this window stops it.")
+    ap = argparse.ArgumentParser(prog="chart-mcp", description="Open Chart-MCP in your browser. Closing this window stops it.")
     ap.add_argument("files", nargs="*", help="data files to open right away")
     ap.add_argument("--port", type=int, default=PORT)
     ap.add_argument("--no-browser", action="store_true")
@@ -240,7 +243,7 @@ def main():
         except (DataError, files.FileRefused) as e:
             print(f"Skipped {os.path.basename(f)}: {e}")
     url = f"http://localhost:{a.port}"
-    print(f"\n  LOUPE is running at {url}\n  Close this window to stop it. Your data is only in memory and is gone when it stops.\n", flush=True)
+    print(f"\n  Chart-MCP is running at {url}\n  Close this window to stop it. Your data is only in memory and is gone when it stops.\n", flush=True)
 
     # The maths libraries take a few seconds to load the first time. Do it now, out of the way, so no chart waits for them.
     threading.Thread(target=warm, daemon=True).start()
