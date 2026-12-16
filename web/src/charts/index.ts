@@ -1,0 +1,14 @@
+import type { Def } from '../core/def';
+import { compare } from './compare';
+import { time } from './time';
+import { spread } from './spread';
+import { relate } from './relate';
+import { parts } from './parts';
+import { flow } from './flow';
+import { maps } from './maps';
+import { solid } from './solid';
+import { pattern } from './pattern';
+import { numbers } from './numbers';
+import { custom } from './custom';
+export const charts: Def[] = [...compare, ...time, ...spread, ...relate, ...parts, ...flow, ...maps, ...solid, ...pattern, ...numbers, ...custom];
+export const byId: Record<string, Def> = Object.fromEntries(charts.map(c => [c.id, c]));

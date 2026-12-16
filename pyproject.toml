@@ -1,0 +1,36 @@
+[project]
+name = "loupe"
+version = "0.1.0"
+description = "A local data visualizer and pattern finder that Claude can drive and see."
+license = "LicenseRef-Proprietary"
+license-files = ["LICENSE", "THIRD_PARTY.md"]
+requires-python = ">=3.12,<3.14"
+dependencies = [
+  "duckdb>=1.2",
+  "starlette>=0.40",
+  "uvicorn>=0.30",
+  "numpy>=2",
+  "scipy>=1.14",
+  "scikit-learn>=1.5",
+  "statsmodels>=0.14",
+  "ruptures>=1.1.9",
+  "pandas>=2.2",
+  "openpyxl>=3.1",
+  "pyarrow>=17",
+  "mcp>=2.3",
+  "playwright>=1.45",
+]
+
+[dependency-groups]
+dev = ["pytest>=8", "httpx>=0.27"]
+
+[project.scripts]
+loupe = "loupe.server:main"
+loupe-mcp = "loupe.mcp:main"
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["loupe"]

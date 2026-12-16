@@ -1,0 +1,137 @@
+# LOUPE
+
+**Open your data and see it every way it can be drawn.** LOUPE reads files on your own computer, draws every chart they can make, finds patterns and checks them. AI agents can drive it over MCP and see the same pictures you do.
+
+It runs on your machine. It uploads nothing, needs no account or key, and saves nothing unless you export it.
+
+> **Source visible, not open source.** You can read this code, but you can't use, copy or redistribute it without permission. See [LICENSE](LICENSE).
+
+![The sheet: every chart one file can make, best first](docs/sheet.png)
+
+| One chart, with its sliders | Patterns, each checked on held-back rows |
+|---|---|
+| ![A line chart split by store, with its controls](docs/chart.png) | ![A list of patterns found in the data](docs/patterns.png) |
+
+![A board of five charts: stacked area, bars, Sankey, violins and a globe](docs/board.png)
+
+All data in these pictures is invented.
+
+## Start
+
+You need [uv](https://docs.astral.sh/uv/).
+
+```bash
+uv sync
+uv run loupe
+```
+
+On a Mac you can double-click `LOUPE.command` instead. LOUPE runs in that window, and closing the window stops it. To try it with invented data:
+
+```bash
+uv run python samples/make.py
+uv run loupe samples/out/*.csv
+```
+
+## What it does
+
+- **The sheet.** Pick files (CSV, TSV, Parquet, JSON, Excel, SQLite) and every chart that data can make appears at once, best first. 118 kinds, in ten families: Compare, Time, Spread, Relationship, Parts, Flow, Maps, 3D, Pattern and Numbers.
+- **Controls.** Every chart has its own sliders. Double-click one to reset it. Undo covers everything, including what Claude did.
+- **Boards.** Put charts side by side. Click a bar, slice or cell, and the others show only those rows.
+- **Build your own.** Stack bars, lines, bands, dots, cells and reference lines on one chart.
+- **Join, stack, reshape.** Put files together, or write a query against them.
+- **Colours.** One picker for the page and one for the charts, in light and dark. The built-in palettes pass a colour-blindness check. Your own are checked as you type.
+- **Export.** PNG, SVG, the numbers as CSV, or a web page that works by itself.
+
+## Patterns
+
+Press **Find patterns**. LOUPE looks for links between columns, trends, cycles, sudden shifts, odd points, groups that differ, one column moving before another, and natural groups.
+
+It's built to avoid reporting luck:
+
+- It searches one part of the rows, then checks each find on the part it kept back.
+- The bar rises with the number of things tried.
+- Rows that depend on the rows before them count for less, so two lines that merely wander don't pass as linked.
+
+Each result says whether it held up. A pattern is a link, not a cause, and LOUPE can still be wrong.
+
+## For agents
+
+LOUPE is an MCP server with 20 tools. An agent can open files, draw and adjust any chart, look at the actual picture, search for patterns and arrange boards. The person watching sees every change live and can undo it.
+
+**1. Start LOUPE and leave it open.** The MCP server talks to the running app at `127.0.0.1:8865`.
+
+**2. Connect.**
+
+Claude Code, from this folder:
+
+```bash
+claude mcp add loupe -s user -- "$(pwd)/.venv/bin/python" -m loupe.mcp
+```
+
+Any other MCP client (stdio):
+
+```json
+{
+  "mcpServers": {
+    "loupe": {
+      "command": "/path/to/LOUPE/.venv/bin/python",
+      "args": ["-m", "loupe.mcp"]
+    }
+  }
+}
+```
+
+Start a new session afterwards, since most clients only load servers at the start.
+
+**3. Work in this order.**
+
+1. `loupe_status` to see what's already open.
+2. `loupe_open` with file paths, then `loupe_describe` to learn the columns.
+3. `loupe_patterns` or `loupe_suggest` to find what's worth drawing.
+4. `loupe_make` to draw it. A pattern's `loupe_make` value can be passed straight in.
+5. `loupe_look` before saying anything about a chart. It returns the picture and the exact numbers behind it.
+6. `loupe_change` to adjust, then look again.
+
+| Tools | What they do |
+|---|---|
+| `loupe_status` `loupe_files` `loupe_open` `loupe_close` | See what's open, browse folders, open and close data |
+| `loupe_describe` `loupe_sql` `loupe_combine` | Read the columns, run a read-only query, join or stack files |
+| `loupe_suggest` `loupe_chart_types` | What this data can make, and every chart's columns and controls |
+| `loupe_make` `loupe_change` `loupe_remove` | Draw, adjust and delete charts |
+| `loupe_look` `loupe_numbers` | See the picture, read the rows behind it |
+| `loupe_patterns` | Search for patterns, each marked held up or not |
+| `loupe_board` `loupe_show` `loupe_colours` | Arrange charts, switch views, change colours |
+| `loupe_export` `loupe_undo` | Save where the person asks, undo or redo |
+
+**Good manners.**
+
+- Repeat the caveats that come with a picture, such as a filter, a sample or a part-full week.
+- A pattern is a link, not a cause. Say whether it held up.
+- Export only when asked, and only where asked.
+- Whatever an agent reads through LOUPE becomes part of its conversation with its provider. LOUPE itself sends nothing anywhere.
+
+## Privacy
+
+- Only this computer can reach it. Other websites are refused.
+- Files are opened read-only. SQLite files are copied to memory first, so a database in use is never locked.
+- Data lives in memory and is gone when LOUPE stops. Exports go only where you choose, never over an existing file, and never inside LOUPE's own folder.
+- Key and password files never show in the browser and can't be opened. Columns that look like keys are dropped on load, and LOUPE tells you.
+- Queries can only reach the data you have open.
+
+Very large files are sampled on load, and any chart drawn from a sample says so. The limit is 900 MB of CSV; set `LOUPE_MAX_LOAD_MB` to change it.
+
+## Working on it
+
+```bash
+uv run pytest
+cd web && npm install && npm run build
+git config core.hooksPath scripts/hooks
+```
+
+The last line turns on a check that stops any commit containing a key, an email address, a personal folder path or a data file. List words of your own to block, one per line, in `.git/private-words`.
+
+Each chart is one definition in `web/src/charts/`: the columns it needs, its controls, the data it asks for, and how it draws. The sheet, the sliders and Claude's tools all read that same definition.
+
+## Licence
+
+Copyright (c) 2026 jangles-byte. All rights reserved. This code is public to read, not free to use. To ask for permission, open an issue. Bundled libraries keep their own licences, listed in [THIRD_PARTY.md](THIRD_PARTY.md).

@@ -1,0 +1,226 @@
+"""Run with: uv run pytest. Everything here uses invented data."""
+import csv
+import datetime as dt
+import importlib.util
+import sys
+from pathlib import Path
+
+import numpy as np
+import pytest
+
+ROOT = Path(__file__).parent.parent
+sys.path.insert(0, str(ROOT))
+
+
+def load(path, name):
+    spec = importlib.util.spec_from_file_location(name, path)
+    m = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(m)
+    return m
+
+
+make, clean = load(ROOT / "samples/make.py", "make"), load(ROOT / "scripts/check_clean.py", "check_clean")
+from loupe import files  # noqa: E402
+from loupe.data import DataError, Store  # noqa: E402
+from loupe.patterns.find import find_patterns  # noqa: E402
+from loupe.query import Engine  # noqa: E402
+from loupe.state import Session  # noqa: E402
+
+
+@pytest.fixture(scope="module")
+def demo(tmp_path_factory):
+    d = tmp_path_factory.mktemp("demo")
+    make.main(d)
+    return d
+
+
+def engine(path):
+    s = Store()
+    e = Engine(s)
+    return s, e, s.open(str(path))[0]["id"]
+
+
+def write(path, cols):
+    with open(path, "w", newline="") as f:
+        w = csv.writer(f)
+        w.writerow(cols)
+        w.writerows(zip(*cols.values()))
+    return path
+
+
+# ---- the numbers are right ------------------------------------------------
+def test_totals_match_a_separate_count(demo):
+    s, e, ds = engine(demo / "coffee_shops.csv")
+    rows = list(csv.DictReader(open(demo / "coffee_shops.csv")))
+    want = {}
+    for r in rows:
+        want.setdefault(r["store"], []).append(float(r["revenue"]))
+    for agg, fn in (("sum", sum), ("mean", lambda v: sum(v) / len(v)), ("max", max), ("count", len), ("median", np.median)):
+        f = e.frame({"kind": "group", "ds": ds, "by": ["store"], "val": [{"col": "revenue", "agg": agg}]})
+        assert dict(zip(f["cols"]["g0"], f["cols"]["v0"])) == pytest.approx({k: fn(v) for k, v in want.items()})
+
+
+def test_folded_groups_still_add_up(demo):
+    s, e, ds = engine(demo / "coffee_shops.csv")
+    total = sum(float(r["revenue"]) for r in csv.DictReader(open(demo / "coffee_shops.csv")))
+    f = e.frame({"kind": "group", "ds": ds, "by": ["item"], "val": [{"col": "revenue", "agg": "sum"}], "limits": [2]})
+    assert "Other" in f["cols"]["g0"] and sum(f["cols"]["v0"]) == pytest.approx(total)
+
+
+def test_filter(demo):
+    s, e, ds = engine(demo / "coffee_shops.csv")
+    f = e.frame({"kind": "value", "ds": ds, "val": [{"agg": "count"}], "filter": [{"col": "store", "op": "=", "value": "Harbor"}, {"col": "date", "op": ">=", "value": "2025-11-27"}]})
+    n = sum(r["store"] == "Harbor" and r["date"] >= "2025-11-27" for r in csv.DictReader(open(demo / "coffee_shops.csv")))
+    assert f["values"][0] == n
+
+
+# ---- nothing private gets in, nothing gets changed --------------------------
+@pytest.mark.parametrize("name", [".env", "api_key.csv", "my-secrets.json", "passwords.csv", "oauth.json", "club_private.csv", "id_rsa.txt", "server.pem", "notes.docx"])
+def test_key_files_never_open_or_show(tmp_path, name):
+    (tmp_path / name).write_text("a,b\n1,2\n")
+    (tmp_path / "fine.csv").write_text("a,b\n1,2\n")
+    with pytest.raises(files.FileRefused):
+        files.check(str(tmp_path / name))
+    assert [f["name"] for f in files.browse(str(tmp_path))["files"]] == ["fine.csv"]
+
+
+def test_a_renamed_link_to_a_key_file_is_refused(tmp_path):
+    (tmp_path / "secret.csv").write_text("a\n1\n")
+    (tmp_path / "ok.csv").symlink_to(tmp_path / "secret.csv")
+    with pytest.raises(files.FileRefused):
+        files.check(str(tmp_path / "ok.csv"))
+
+
+def test_key_columns_are_dropped(tmp_path):
+    p = write(tmp_path / "t.csv", {"amount": [1, 2, 3], "api_key": ["aaaaaaaaaaaaaaaaaaaa"] * 3, "note": ["sk-" + "a1B2" * 8] * 3})
+    s, e, ds = engine(p)
+    assert [c["name"] for c in s.get(ds)["columns"]] == ["amount"]
+    with pytest.raises(DataError):
+        s.sql(f"SELECT api_key FROM {ds}")
+
+
+@pytest.mark.parametrize("sql", ["SELECT * FROM read_csv('/etc/hosts')", "COPY t TO '/tmp/x.csv'", "DROP TABLE t", "ATTACH '/tmp/x.db'", "SELECT getenv('HOME')", "SELECT 1; SELECT 2", "SELECT * FROM '/etc/hosts'", "INSTALL httpfs", "SET enable_external_access=true"])
+def test_sql_cant_reach_out(tmp_path, sql):
+    s, e, ds = engine(write(tmp_path / "t.csv", {"a": [1, 2]}))
+    with pytest.raises(DataError):
+        s.sql(sql)
+
+
+def test_source_file_is_untouched(demo):
+    p = demo / "coffee_shops.csv"
+    before = p.read_bytes(), p.stat().st_mtime_ns
+    s, e, ds = engine(p)
+    find_patterns(e, ds)
+    assert (p.read_bytes(), p.stat().st_mtime_ns) == before
+
+
+def test_only_this_computers_own_page_gets_an_answer():
+    from starlette.testclient import TestClient
+
+    from loupe.server import build
+    web = TestClient(build(8865), base_url="http://127.0.0.1:8865")
+    assert web.get("/api/state").status_code == 200
+    assert web.get("/api/state", headers={"host": "evil.example.com"}).status_code == 403
+    assert web.get("/api/state", headers={"origin": "https://evil.example.com"}).status_code == 403
+    assert web.post("/api/sql", content="{}", headers={"content-type": "text/plain"}).status_code == 415
+    r = web.post("/api/export", json={"path": str(ROOT / "leak.csv"), "chart": "c1"})
+    assert r.status_code == 400 and not (ROOT / "leak.csv").exists()
+
+
+# ---- patterns ---------------------------------------------------------------
+def test_finds_what_was_planted(demo):
+    s, e, ds = engine(demo / "coffee_shops.csv")
+    held = [f["text"] for f in find_patterns(e, ds)["found"] if f["held"]]
+    assert any("every 7 days" in t for t in held)
+    assert any("Jul 20, 2025" in t and "Station" in t for t in held)
+    assert any("jumped" in t and "Harbor" in t and ("Nov 2" in t) for t in held)
+
+
+def test_finds_a_delay_a_bend_and_groups(tmp_path):
+    g, n = np.random.default_rng(3), 900
+    days = [dt.date(2023, 1, 1) + dt.timedelta(days=i) for i in range(n)]
+    a = g.normal(size=n)
+    x = g.uniform(0, 10, n)
+    _, e, ds = engine(write(tmp_path / "a.csv", {"day": days, "ads": a, "orders": np.roll(a, 4) * .7 + g.normal(size=n) * .6}))
+    assert any("Ads moves first: orders follows 4 days later" in f["text"] and f["held"] for f in find_patterns(e, ds)["found"])
+    _, e, ds = engine(write(tmp_path / "b.csv", {"dose": x, "effect": -(x - 5) ** 2 + g.normal(0, 4, n)}))
+    assert any("highest when dose is in the middle" in f["text"] and f["held"] for f in find_patterns(e, ds)["found"])
+    size = g.permutation(np.r_[g.normal(2, .3, 450), g.normal(6, .4, 450)])
+    _, e, ds = engine(write(tmp_path / "c.csv", {"size": size, "weight": size * 2 + g.normal(0, .8, n)}))
+    assert any("2 natural groups" in f["text"] and f["held"] for f in find_patterns(e, ds)["found"])
+
+
+def test_says_nothing_about_noise(tmp_path):
+    wrong = 0
+    for seed in range(40):
+        g, n = np.random.default_rng(seed), 400
+        days = [dt.date(2024, 1, 1) + dt.timedelta(days=i) for i in range(n)]
+        _, e, ds = engine(write(tmp_path / f"n{seed}.csv", {"day": days, "plain": g.normal(size=n), "skewed": g.lognormal(size=n), "wander": g.normal(size=n).cumsum(),
+                                                            "wander_too": g.normal(size=n).cumsum(), "team": g.choice(list("ABCD"), n), "shade": g.choice(["red", "blue"], n)}))
+        wrong += any(f["held"] for f in find_patterns(e, ds)["found"])
+    assert wrong <= 2
+
+
+# ---- awkward data never breaks a chart's request --------------------------------
+@pytest.mark.parametrize("cols", [{"a": []}, {"a": [1], "b": ["x"]}, {"a": [None] * 5, "b": [1] * 5}, {"a": [1e300, -1e300, 0], "b": ["x", None, "z"]},
+                                  {"a": range(70), "b": [f"group {i}" for i in range(70)]}, {"it's \"odd\"": [1, 2, 3], "select": ["a", "b", "c"]}])
+def test_awkward_files_open_and_suggest(tmp_path, cols):
+    s = Store()
+    e = Engine(s)
+    ses = Session(s, e)
+    try:
+        ds = s.open(str(write(tmp_path / "x.csv", {k: list(v) for k, v in cols.items()})))[0]["id"]
+    except DataError as err:
+        assert str(err)
+        return
+    ses.suggest(ds)
+    find_patterns(e, ds)
+
+
+# ---- the commit guard -----------------------------------------------------------
+def test_guard_catches_private_things():
+    fake = "sk-" + "ant-" + "x9" * 20
+    mail, path = "person" + "@" + "somewhere.com", "/Us" + "ers/somebody/Desktop/file"
+    for bad in (f"k = '{fake}'", f"# by {mail}", f"open('{path}')", "-----BEGIN " + "RSA PRIVATE KEY-----", "password = '" + "hunter2hunter2'"):
+        assert clean.check("a.py", bad.encode()), bad
+    assert clean.check("data.csv", b"a,b") and clean.check("x/.env", b"")
+    assert clean.check("a.py", b"made by Zed", ["zed"]) and not clean.check("a.py", b"size = 3")
+
+
+def test_repo_is_clean():
+    import subprocess
+    r = subprocess.run([sys.executable, str(ROOT / "scripts/check_clean.py"), "--all"], cwd=ROOT, capture_output=True, text=True)
+    assert r.returncode == 0, r.stdout
+
+
+def test_same_file_is_not_listed_twice(tmp_path):
+    p = tmp_path / "a.csv"
+    write(p, {"x": [1, 2, 3], "y": [4, 5, 6]})
+    s = Store()
+    ses = Session(s, Engine(s))
+    for _ in range(2):
+        ses.act({"do": "open", "path": str(p)}, "you")
+    assert len(s.sets) == 1
+    write(p, {"x": [1, 2, 3, 4], "y": [4, 5, 6, 7]})
+    ses.act({"do": "open", "path": str(p)}, "you")
+    assert sorted(d["rows"] for d in s.sets.values()) == [3, 4]
+
+
+def test_shape_check_explains_a_flat_column(tmp_path):
+    p = tmp_path / "flat.csv"
+    write(p, {"x": [5] * 20, "y": range(20)})
+    s, e, ds = engine(p)
+    with pytest.raises(Exception, match="same"):
+        e.frame({"kind": "stat", "fn": "qq", "ds": ds, "col": "x"})
+
+
+def test_undo_says_what_it_undid(demo):
+    s = Store()
+    ses = Session(s, Engine(s))
+    ses.act({"do": "open", "path": str(demo / "coffee_shops.csv")}, "you")
+    c = ses.act({"do": "make", "type": "bar"}, "Claude")["chart"]
+    ses.act({"do": "tweak", "chart": c, "params": {"sort": "smallest first"}}, "you")
+    assert ses.act({"do": "undo"}, "Claude")["undid"] == "you changed sort"
+    assert ses.act({"do": "undo"}, "Claude")["undid"].startswith("Claude drew bars")
+    assert not ses.s["charts"]
+    assert ses.act({"do": "redo"}, "you")["put_back"].startswith("Claude drew bars") and c in ses.s["charts"]

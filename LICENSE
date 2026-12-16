@@ -1,0 +1,25 @@
+LOUPE
+Copyright (c) 2026 jangles-byte. All rights reserved.
+
+This source code is published so it can be read. It is not open source, and no
+licence to use it is granted.
+
+Without written permission from the copyright holder, you may not:
+
+  - run or use this software, for personal, commercial or any other purpose
+  - copy, modify, translate or build on any part of it
+  - publish, distribute, sublicense, sell or host it, in whole or in part
+  - use any part of it to train or evaluate machine learning models
+
+You may view it on GitHub, and fork it within GitHub, only as far as GitHub's
+Terms of Service require. A fork carries these same terms and gives no right to
+use the software.
+
+To ask for permission, open an issue on the repository.
+
+Third-party components keep their own licences, listed in THIRD_PARTY.md. These
+terms do not limit any rights you have under those licences.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED. THE COPYRIGHT HOLDER IS NOT LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY ARISING FROM THE SOFTWARE OR ITS USE.
