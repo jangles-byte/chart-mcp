@@ -4,7 +4,7 @@
 
 It runs on your machine. It uploads nothing, needs no account or key, and saves nothing unless you export it.
 
-> **Source visible, not open source.** You can read this code, but you can't use, copy or redistribute it without permission. See [LICENSE](LICENSE).
+> **Free to use, not to sell.** Use it for yourself, for study, for hobby projects, or at a school or nonprofit. You can't sell it, build it into a product, or use it commercially. See [Licence](#licence).
 
 ![The sheet: every chart one file can make, best first](docs/sheet.png)
 
@@ -134,4 +134,9 @@ Each chart is one definition in `web/src/charts/`: the columns it needs, its con
 
 ## Licence
 
-Copyright (c) 2026 jangles-byte. All rights reserved. This code is public to read, not free to use. To ask for permission, open an issue. Bundled libraries keep their own licences, listed in [THIRD_PARTY.md](THIRD_PARTY.md).
+[PolyForm Noncommercial 1.0.0](LICENSE). Copyright (c) 2026 jangles-byte.
+
+- **You can** use LOUPE, change it and share it for any noncommercial purpose, as long as the licence and copyright notice go with it.
+- **You can't** sell it, put it in a product or paid service, or use it commercially in any other way.
+
+That's a summary; the licence itself is what counts. For commercial use, open an issue to ask. Bundled libraries keep their own licences, listed in [THIRD_PARTY.md](THIRD_PARTY.md).
