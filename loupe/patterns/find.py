@@ -115,6 +115,27 @@ def eta(y, g):
     return float((c[used] * (s[used] / c[used] - m) ** 2).sum() / tot)
 
 
+def tame(v):
+    """The values themselves, with the far tails pulled in."""
+    return np.clip(v, *np.quantile(v, [.01, .99]))
+
+
+def only_ranks(x, y, r):
+    """True when two columns line up by rank but their averages don't move together, as with a yes/no result minus its odds."""
+    def c(u, v):
+        return float(np.corrcoef(u, v)[0, 1]) if np.ptp(u) > 0 and np.ptp(v) > 0 else r      # nothing left after trimming: can't judge
+    return min(c(rank(x), tame(y)) * np.sign(r), c(tame(x), rank(y)) * np.sign(r)) < .25 * abs(r)
+
+
+def fold(y, per):
+    """Lay a line over itself every `per` steps: the usual shape of one cycle, and the share of the ups and downs it explains."""
+    k = max(2, int(round(per)))
+    g = np.minimum((np.arange(len(y)) % per) / per * k, k - 1).astype(int) if abs(per - k) > 1e-9 else np.arange(len(y)) % k
+    wave = np.array([np.median(y[g == j]) if (g == j).any() else np.median(y) for j in range(k)])
+    e, n = eta(tame(y) if np.ptp(tame(y)) > 0 else y, g), len(y)
+    return wave, max(0.0, 1 - (1 - e) * (n - 1) / max(1, n - k))
+
+
 def p_eta(e, k, n):
     if n <= k + 2 or k < 2:
         return 1.0
@@ -240,6 +261,8 @@ class Hunt:
             if self.target == a:
                 a, b, = b, a
             if abs(r) >= .12 and p < .05:
+                if only_ranks(x[A], y[A], r):
+                    continue
                 s = abs(r)
                 how = "very strongly" if s > .8 else "strongly" if s > .5 else "somewhat" if s > .25 else "slightly"
                 self.add("link", f"{cap(say(a))} and {say(b)} {how} {'rise together' if r > 0 else 'move in opposite directions'}.",
@@ -254,7 +277,7 @@ class Hunt:
             ea, eb = eta(ya, ga), eta(yb, gb)
             pa = p_eta(ea, len(q) + 1, na)
             ma, mb = (np.bincount(g, v, len(q) + 1) / np.maximum(1, np.bincount(g, minlength=len(q) + 1)) for g, v in ((ga, ya), (gb, yb)))
-            if ea > .05 and ea > 2.5 * r * r and pa < .05:
+            if ea > .05 and ea > 2.5 * r * r and pa < .05 and eta(tame(y[A]), ga) > .1 * ea:
                 mid, ends = ma[len(ma) // 2], (ma[0] + ma[-1]) / 2
                 self.add("link", f"{cap(say(b))} is {'highest' if mid > ends else 'lowest'} when {say(a)} is in the middle of its range.", f"The bend explains {ea:.0%} of the ups and downs, {eb:.0%} {self.split}. {int(ok.sum()):,} rows.", pa, math.sqrt(ea),
                          np.corrcoef(ma, mb)[0, 1] > .6 and p_eta(eb, len(q) + 1, nb) < CHECK, {"type": "trend", "fields": {"x": a, "y": b}, "params": {"how": "smooth"}})
@@ -285,7 +308,7 @@ class Hunt:
                 far = max((top, low), key=lambda i: abs(ma[i] - np.nanmean(ma)))
                 na, nb = self.count((code[A] == far) * 1.0, ra, y), self.count((code[B] == far) * 1.0, rb, y)
                 p = p_eta(ea, k, na)
-                if ea < .01 or ea > .995 or p > .05:
+                if ea < .01 or ea > .995 or p > .05 or 0 < np.ptp(tame(v[A])) and eta(tame(v[A]), code[A]) < .1 * ea:
                     continue
                 g = np.flatnonzero(big)
                 same = (np.corrcoef(ma[g], mb[g])[0, 1] > .5 if len(g) > 2 else True) and (mb[top] > mb[low])
@@ -337,7 +360,7 @@ class Hunt:
             return
         got = {}
         for y in self.nums + [None]:
-            if y and self.info[y].get("geo"):
+            if y and (self.info[y].get("geo") or self.clockwork(y)):
                 continue
             agg = "mean" if y else "count"
             # the finest time step the data fills, so a four-day delay isn't lost inside a week
@@ -370,6 +393,21 @@ class Hunt:
             self.faster(nm, y, grain, f, par, "mean" if y else "count")
         self.leads({y: (got[y][0], self.unseason(got[y][1], (self.cyc.get(say(y)) or self.cyc.get('average ' + say(y)))), got[y][2]) for y in got if y})
 
+
+    def clockwork(self, y):
+        """Is this column just the hour, weekday or month of the date? Then its cycle is the clock's, not the data's."""
+        ok = np.isfinite(self.x[y]) & np.isfinite(self.t)
+        v, t = self.x[y][ok], self.t[ok]
+        if len(v) < 50 or (v != np.round(v)).any():
+            return False
+        month = t.astype("datetime64[ms]").astype("datetime64[M]").astype(int)
+        for now, size in ((t // 6e4, 60), (t // 36e5, 24), (t // 864e5, 7), (month, 12)):
+            now = now % size
+            if len(np.unique(now)) > size / 2 and np.ptp(v) < size:
+                _, c = np.unique((v - now) % size, return_counts=True)      # a time zone or clock change shifts it by a fixed amount
+                if np.sort(c)[-3:].sum() > .99 * len(v) and len(np.unique(v)) > size / 2:
+                    return True
+        return False
 
     def faster(self, nm, y, grain, f, par, agg):
         """A long stretch of time gets wide steps, which would hide a daily beat. Look again one step finer, at the latest part."""
@@ -434,29 +472,40 @@ class Hunt:
                 if abs(per - c) / c < max(.02, 1.2 * per / len(ys)):
                     return c
             return per
-        told = []
+        told, real = [], []
         for per, pw, pw2, _ in found[:8]:
             c = tidy(per)
             # halves and thirds of a cycle come free with any cycle that isn't a perfect wave
-            if any(abs(t / c - round(t / c)) < .04 * t / c or abs(c / t - round(c / t)) < .04 for t in told):
-                continue
             longer = [tidy(q[0]) for q in found if q[0] > 1.5 * per and abs(q[0] / per - round(q[0] / per)) < .08 and round(q[0] / per) <= 3 and q[1] > .1 * pw and q[2] > 9]
             if longer:
                 c = max(longer)
+            # so do smaller parts of a day or week: one quiet hour a week beats at every fraction of a week
+            wave, share = fold(ys, c)
+            usual = {"minute": [60, 1440], "hour": [24, 168], "day": [7]}.get(grain, [])
+            for whole in usual:
+                if c not in usual and whole > 1.5 * c and len(ys) >= 4 * whole and abs(len(ys) / c - round(whole / c) * len(ys) / whole) < 1.2:
+                    w2, s2 = fold(ys, whole)
+                    if s2 > 1.5 * share:
+                        c, wave, share = whole, w2, s2
+            if np.ptp(wave) < .1 * np.std(ys):          # a beat with no swing isn't worth a sentence
+                continue
+            if any(abs(t / c - round(t / c)) < .04 * t / c or abs(c / t - round(c / t)) < .04 for t in told):
+                continue
             told.append(c)
             k = int(round(c))
-            wave = np.array([np.median(ys[np.arange(len(ys)) % k == j]) for j in range(k)]) if 2 <= k <= h else None
-            lift = f", swinging about {num(np.ptp(wave))} from low to high" if wave is not None else ""
-            self.add("cycle", f"{cap(nm)} repeats every {steps(k, grain) if abs(c - k) < .25 else f'{c:.1f} {WORD.get(grain, 'step')}s'}{lift}.",
+            held = pw2 > 8
+            if held and 2 <= k <= h:
+                real.append(k)
+            self.add("cycle", f"{cap(nm)} repeats every {steps(k, grain) if abs(c - k) < .25 else f'{c:.1f} {WORD.get(grain, 'step')}s'}, swinging about {num(np.ptp(wave))} from low to high.",
                      f"This beat is {pw:.0f} times stronger than the ones around it in the first half, {pw2:.0f} times in the second. {len(ys):,} time steps.",
-                     float(math.exp(-pw)), min(1, .3 + pw / 200), pw2 > 8, {"type": "cycles", "fields": f, "params": par}, round(c, 1))
+                     float(math.exp(-pw)), min(1, .3 + pw / 200), held, {"type": "cycles", "fields": f, "params": par}, round(c, 1))
             if len(told) == 2:
                 break
-        k = int(round(min(told)))
-        real = self.hits[-1]["held"] and 2 <= k <= h
-        if real:
-            self.cyc = {**self.cyc, nm: k}
-        return (self.unseason(ys, k) if real else ys), (k if real else None)
+        if not real:
+            return ys, None
+        k = min(real)
+        self.cyc = {**self.cyc, nm: k}
+        return self.unseason(ys, k), k
 
     def shift(self, nm, xs, y, raw, grain, f, par):
         """Lasting jumps. Placed using every other time step, then measured on the steps in between."""

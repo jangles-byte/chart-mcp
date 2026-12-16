@@ -161,6 +161,32 @@ def test_says_nothing_about_noise(tmp_path):
     assert wrong <= 2
 
 
+def test_fair_odds_are_not_a_pattern_but_unfair_ones_are(tmp_path):
+    g, n = np.random.default_rng(5), 12000
+    odds = g.uniform(2, 98, n)
+    for name, chance in (("fair", odds), ("unfair", 50 + (odds - 50) * 1.6)):
+        won = (g.uniform(0, 100, n) < chance) * 100.0
+        _, e, ds = engine(write(tmp_path / f"{name}.csv", {"odds": odds.round(1), "beat_odds_by": (won - odds.round(1)).round(1), "band": [f"b{int(o // 20)}" for o in odds]}))
+        said = [f["text"] for f in find_patterns(e, ds, "beat_odds_by")["found"] if f["kind"] in ("link", "groups")]
+        assert bool(said) == (name == "unfair"), said
+
+
+def test_a_lopsided_link_still_counts(tmp_path):
+    g = np.random.default_rng(6)
+    x = g.normal(size=3000)
+    _, e, ds = engine(write(tmp_path / "l.csv", {"size": x, "price": np.exp(2 * x + g.normal(size=3000))}))
+    assert any("rise together" in f["text"] and f["held"] for f in find_patterns(e, ds)["found"])
+
+
+def test_one_weekly_gap_is_one_weekly_cycle(tmp_path):
+    g = np.random.default_rng(7)
+    hours = [dt.datetime(2025, 1, 1) + dt.timedelta(hours=i) for i in range(24 * 7 * 12)]
+    rows = [(h + dt.timedelta(minutes=15 * q), h.hour) for h in hours if not (h.weekday() == 3 and h.hour == 4) for q in range(4)]
+    _, e, ds = engine(write(tmp_path / "w.csv", {"at": [r[0] for r in rows], "hour_et": [(r[1] - 5) % 24 for r in rows], "reading": g.normal(size=len(rows))}))
+    beats = [f["text"] for f in find_patterns(e, ds)["found"] if f["kind"] == "cycle"]
+    assert len(beats) == 1 and "168 hours (once a week)" in beats[0], beats
+
+
 # ---- awkward data never breaks a chart's request --------------------------------
 @pytest.mark.parametrize("cols", [{"a": []}, {"a": [1], "b": ["x"]}, {"a": [None] * 5, "b": [1] * 5}, {"a": [1e300, -1e300, 0], "b": ["x", None, "z"]},
                                   {"a": range(70), "b": [f"group {i}" for i in range(70)]}, {"it's \"odd\"": [1, 2, 3], "select": ["a", "b", "c"]}])
