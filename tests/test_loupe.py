@@ -224,3 +224,21 @@ def test_undo_says_what_it_undid(demo):
     assert ses.act({"do": "undo"}, "Claude")["undid"].startswith("Claude drew bars")
     assert not ses.s["charts"]
     assert ses.act({"do": "redo"}, "you")["put_back"].startswith("Claude drew bars") and c in ses.s["charts"]
+
+
+def test_numbers_in_quotes_become_numbers_but_codes_do_not(tmp_path):
+    import json
+    p = tmp_path / "q.jsonl"
+    p.write_text("\n".join(json.dumps({"volume": f"{i}.50" if i else "", "area": f"0{i}12", "mixed": "HYPE" if i == 3 else "4.5", "zip": "90210"}) for i in range(30)))
+    s = Store()
+    t = {c["name"]: c["type"] for c in s.open(str(p))[0]["columns"]}
+    assert t["volume"] == "number" and "number" not in (t["area"], t["mixed"], t["zip"])
+
+
+def test_cut_off_file_says_so(tmp_path):
+    import gzip
+    p = tmp_path / "cut.csv.gz"
+    whole = gzip.compress("\n".join(["a,b"] + [f"{i},{i * 7 % 13}" for i in range(50000)]).encode())
+    p.write_bytes(whole[: len(whole) // 2])
+    with pytest.raises(DataError, match="cut off"):
+        Store().open(str(p))

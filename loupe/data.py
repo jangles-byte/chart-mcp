@@ -134,6 +134,8 @@ class Store:
                 reader = loader.sql(sel).to_arrow_reader(60_000)
                 return [self._take(base, reader, desc, path=real, kind=kind, sampled=every)]
             except duckdb.Error as e:
+                if "end of GZIP" in str(e):
+                    raise DataError("That compressed file is cut off partway, so it can't be read. It was probably interrupted while being written.")
                 raise DataError(f"Couldn't read that file: {str(e).splitlines()[0][:200]}")
         finally:
             loader.close()
@@ -313,6 +315,12 @@ class Store:
                 n, ok = self.rows(f"SELECT count({cq}), count(try_cast({cq} AS TIMESTAMP)) FROM {q(ds_id)}")[0]
                 if n and ok / n > 0.95:
                     e = f"try_cast({cq} AS TIMESTAMP)"
+            elif t == "VARCHAR" and not re.search(r"(^|[_\s])(id|zip|code|fips|phone)$|[a-z]I[dD]$", low if low == c else c):
+                # numbers stored in quotes, unless any has a leading zero (a code) or too many digits to keep exactly
+                v = f"nullif(trim({cq}), '')"
+                n, ok = self.rows(f"SELECT count({v}), count(*) FILTER (isfinite(try_cast({v} AS DOUBLE)) AND NOT regexp_matches({v}, '^[-+]?0[0-9]|[0-9]{{16}}')) FROM {q(ds_id)}")[0]
+                if n and ok == n:
+                    e = f"try_cast({v} AS DOUBLE)"
             elif t.endswith("]") or t.startswith(("STRUCT", "MAP", "UNION", "JSON", "BLOB")):
                 e = f"left(CAST({cq} AS VARCHAR), 400)"
             elif t in ("TIME", "INTERVAL", "UUID", "BIT") or t.startswith("ENUM"):
@@ -330,7 +338,7 @@ class Store:
             nn, nd = self.rows(f"SELECT count({cq}), approx_count_distinct({cq}) FROM {tb}")[0]
             if nd < 3000:
                 nd = self.rows(f"SELECT count(DISTINCT {cq}) FROM {tb}")[0][0]
-            col = {"name": c, "nulls": n - nn, "distinct": nd}
+            col = {"name": c, "nulls": n - nn, "distinct": min(nd, nn)}
             low = c.lower()
             if t.startswith("TIMESTAMP"):
                 lo, hi = self.rows(f"SELECT epoch_ms(min({cq})), epoch_ms(max({cq})) FROM {tb}")[0]
