@@ -1,6 +1,6 @@
 <script lang="ts">
   import { app } from '../lib/app.svelte';
-  import Rail from './Rail.svelte'; import Browse from './Browse.svelte'; import Sheet from './Sheet.svelte'; import ChartView from './ChartView.svelte'; import Controls from './Controls.svelte'; import Board from './Board.svelte'; import Findings from './Findings.svelte'; import Colours from './Colours.svelte'; import Command from './Command.svelte'; import Combine from './Combine.svelte';
+  import Rail from './Rail.svelte'; import Browse from './Browse.svelte'; import Sheet from './Sheet.svelte'; import ChartView from './ChartView.svelte'; import Controls from './Controls.svelte'; import Board from './Board.svelte'; import Findings from './Findings.svelte'; import Colours from './Colours.svelte'; import Command from './Command.svelte'; import Combine from './Combine.svelte'; import Share from './Share.svelte';
   const u = $derived(app.look.ui), vars = $derived(`--page:${u.page};--card:${u.card};--well:${u.well};--ink:${u.ink};--mid:${u.mid};--rule:${u.rule};--line:${u.line};--accent:${u.accent};--on:${u.onAccent};--bad:${u.bad}`);
   $effect(() => { document.documentElement.style.cssText = vars + `;color-scheme:${app.look.mode}`; });
   const views = [['sheet', 'Sheet'], ['chart', 'Chart'], ['board', 'Board'], ['findings', 'Patterns']] as const;
@@ -9,7 +9,7 @@
     const typing = (e.target as HTMLElement).matches?.('input:not([type=range]):not([type=checkbox]),textarea,select'), m = e.metaKey || e.ctrlKey;
     if (m && e.key.toLowerCase() === 'k') { e.preventDefault(); app.command = !app.command; }
     else if (m && e.key.toLowerCase() === 'z' && !typing) { e.preventDefault(); app.act({ do: e.shiftKey ? 'redo' : 'undo' }); }
-    else if (e.key === 'Escape') { app.command = app.browsing = app.colours = app.combining = app.exporting = false; }
+    else if (e.key === 'Escape') { app.command = app.browsing = app.colours = app.combining = app.exporting = false; app.sharing = ''; }
   }
 </script>
 <svelte:window onkeydown={key} />
@@ -39,6 +39,7 @@
   </div>
   {#if app.browsing}<div class="veil" role="presentation" onclick={e => e.target === e.currentTarget && (app.browsing = false)}><div class="float dlg"><Browse /></div></div>{/if}
   {#if app.combining}<div class="veil" role="presentation" onclick={e => e.target === e.currentTarget && (app.combining = false)}><Combine /></div>{/if}
+  {#if app.sharing}<Share />{/if}
   {#if app.colours}<Colours />{/if}
   {#if app.command}<Command />{/if}
 {:else if app.ready}<div class="down"><h1>LOUPE isn’t running.</h1><p class="cap">Open LOUPE.command, then reload this page.</p></div>{/if}

@@ -42,6 +42,8 @@ export class Ctx {
   svg: Sel; g: Sel; t: Look; mini: boolean; W: number; H: number; m = { l: 0, r: 0, t: 0, b: 0 }; k: number;
   facts: string[] = []; axes: Record<string, any> = {}; scales: { x?: any; y?: any } = {}; top = 0; uid = Math.random().toString(36).slice(2, 8);
   near: { pts: [number, number, Tipped][]; r: number } | null = null;         // nearest-point hover for dense charts
+  brush: { x?: string; y?: string } = {};                                       // columns a drag across the plot narrows
+  boxed: { x: number; y: number; w: number; h: number } | null = null;
   cross: { xs: number[]; at: (i: number) => { lines: Line[]; title: string; dots?: [number, string][] } } | null = null; // crosshair hover for lines
   constructor(public node: SVGSVGElement, public def: Def, public f: Fields, public p: Params, public meta: Meta, look: Look, w: number, h: number, mini = false) {
     this.W = w; this.H = h; this.t = look; this.mini = mini; this.k = mini ? 0.8 : p.text;
@@ -106,29 +108,33 @@ export class Ctx {
   }
   /** A colour bar that says what dark and light mean. */
   ramp(lo: number, hi: number, label: string, color: (t: number) => string, f: (v: number) => string = fmt, mid?: string) {
-    if (this.mini || !this.p.legend) return; const z = this.fs(10.5), w = 130 * this.k, id = 'r' + this.uid + Math.round(this.top), g = this.svg.append('g').attr('transform', `translate(2,${this.top + 4})`);
+    if (this.mini || !this.p.legend) return; const z = this.fs(10.5); let w = 130 * this.k; const id = 'r' + this.uid + Math.round(this.top), g = this.svg.append('g').attr('transform', `translate(2,${this.top + 4})`);
     const gr = this.svg.append('defs').append('linearGradient').attr('id', id); d3.range(0, 1.01, .125).forEach(t => gr.append('stop').attr('offset', t).attr('stop-color', color(t)));
     const put = (x: number, s: string, a = 'start', fill = this.u.mid) => g.append('text').attr('x', x).attr('y', z).attr('font-size', z).attr('font-family', MONO).attr('fill', fill).attr('text-anchor', a).text(s);
-    const a = f(lo), x0 = measure(label, z) + 12, x1 = x0 + measure(a, z) + 7; put(0, label); put(x0, a, 'start', this.u.ink); g.append('rect').attr('x', x1).attr('y', z * .12).attr('width', w).attr('height', z * .85).attr('rx', 2).attr('fill', `url(#${id})`); put(x1 + w + 7, f(hi) + (mid ? `   ${mid}` : ''), 'start', this.u.ink);
+    const a = f(lo), hiT = f(hi) + (mid ? `   ${mid}` : ''), rest = measure(a, z) + measure(hiT, z) + 30; while (label.length > 4 && measure(label, z) + rest + 40 > this.W) label = label.slice(0, -2).trimEnd() + '…'; w = Math.max(24, Math.min(w, this.W - measure(label, z) - rest)); const x0 = measure(label, z) + 12, x1 = x0 + measure(a, z) + 7; put(0, label); put(x0, a, 'start', this.u.ink); g.append('rect').attr('x', x1).attr('y', z * .12).attr('width', w).attr('height', z * .85).attr('rx', 2).attr('fill', `url(#${id})`); put(x1 + w + 7, f(hi) + (mid ? `   ${mid}` : ''), 'start', this.u.ink);
     this.top += z * 2.1;
   }
+  /** Which column an axis measures directly, if it does. Totals and averages don't count. */
+  private raw(o: AxisOpt) { const vs = Object.values(this.f).flat().filter(Boolean) as string[]; return o.date ? vs.find(v => this.meta.cols[v]?.type === 'date') : o.label ? vs.find(v => this.meta.cols[v]?.type === 'number' && pretty(v) === o.label) : undefined; }
+  /** How far a piece moves when the chart is exploded: everything by the slider, one by name. */
+  out(name: any, full: number) { const a = String(this.p.pull || '').toLowerCase().split(',').map(s => s.trim()).filter(Boolean); return full * ((this.p.explode || 0) + (a.includes(String(name).toLowerCase()) ? .3 : 0)); }
   // ---- scales and axes
   linear(dom: [number, number], range: [number, number], nice = true) { let [a, b] = dom; if (!isFinite(a) || !isFinite(b)) [a, b] = [0, 1]; if (a === b) { const d = Math.abs(a) || 1; a -= d * .5; b += d * .5; } const s = d3.scaleLinear().domain([a, b]).range(range); return nice && !this.mini ? s.nice(6) : s; }
   time(dom: [number, number], range: [number, number]) { return d3.scaleUtc().domain(dom[0] === dom[1] ? [dom[0] - 864e5, dom[1] + 864e5] : dom).range(range); }
   xAxis(s: any, o: AxisOpt = {}) {
-    this.scales.x = s; this.axes.x = { label: o.label, domain: s.domain?.() }; const y = o.at ?? this.ih; if (o.line !== false) this.line(0, y, this.iw, y, this.u.line, 1); if (this.mini) return;
+    this.scales.x = s; this.axes.x = { label: o.label, domain: s.domain?.() }; if (!s.bandwidth && s.invert) this.brush.x = this.raw(o); const y = o.at ?? this.ih; if (o.line !== false) this.line(0, y, this.iw, y, this.u.line, 1); if (this.mini) return;
     const z = this.fs(11);
     if (s.bandwidth) {
       const d: any[] = s.domain(), f = o.fmt || ((v: any) => String(v)), bw = s.step(), long = Math.max(...d.map(v => measure(f(v), z)), 0), tilt = long > bw - 6 && d.length <= 60 && typeof d[0] === 'string' && !o.fmt, every = tilt ? Math.ceil((z * 1.25) / bw) : Math.ceil((Math.min(long, 120) + 8) / bw);
       d.forEach((v, i) => { if (i % every) return; const x = s(v) + s.bandwidth() / 2; if (tilt) this.text(x + 3, y + z * 1.2, f(v), { anchor: 'end', rotate: -38, max: 120 * this.k }); else this.text(x, y + z * 1.6, f(v), { anchor: 'middle', max: bw * every - 4 }); });
     } else {
       const n = o.ticks || Math.max(2, Math.floor(this.iw / (86 * this.k))), tk: any[] = o.values || s.ticks(n), tf = o.fmt || (o.date || s.tickFormat?.(1)?.('') === 'NaN' ? null : axisFmt(tk)) || utcTick(tk); let last = -1e9;
-      tk.forEach(v => { const x = s(v); if (x < -1 || x > this.iw + 1) return; if (o.grid && this.p.grid) this.line(x, 0, x, this.ih, this.u.rule, .8); const str = tf(v), w = measure(str, z); if (x - w / 2 < last + 6) return; last = x + w / 2; this.text(x, y + z * 1.6, str, { anchor: x + w / 2 > this.iw + this.m.r - 2 ? 'end' : x - w / 2 < -this.m.l + 2 ? 'start' : 'middle' }); });
+      tk.forEach(v => { const x = s(v); if (x < -1 || x > this.iw + 1) return; if (o.grid && this.p.grid) this.line(x, 0, x, this.ih, this.u.rule, .8); const str = tf(v), w = measure(str, z); const an = x + w / 2 > this.iw + this.m.r - 2 ? 'end' : x - w / 2 < -this.m.l + 2 ? 'start' : 'middle', x0 = an === 'end' ? x - w : an === 'start' ? x : x - w / 2; if (x0 < last + 6) return; last = x0 + w; this.text(x, y + z * 1.6, str, { anchor: an }); });
     }
     if (o.label && this.p.axes) this.text(this.iw, this.ih + this.m.b - 5, o.label, { anchor: 'end', size: 10.5, fill: this.u.ink });
   }
   yAxis(s: any, o: AxisOpt = {}) {
-    this.scales.y = s; this.axes.y = { label: o.label, domain: s.domain?.() }; const z = this.fs(11);
+    this.scales.y = s; this.axes.y = { label: o.label, domain: s.domain?.() }; if (!s.bandwidth && s.invert) this.brush.y = this.raw(o); const z = this.fs(11);
     if (s.bandwidth) { const d: any[] = s.domain(), every = Math.ceil((z * 1.15) / s.step()); if (!this.mini) d.forEach((v, i) => { if (i % every === 0) this.text(-8, s(v) + s.bandwidth() / 2, (o.fmt || String)(v), { anchor: 'end', mid: true, max: this.m.l - 12, fill: this.u.ink }); }); return; }
     const tk: any[] = o.values || s.ticks(this.mini ? 3 : o.ticks || Math.max(2, Math.floor(this.ih / (46 * this.k)))), tf = o.fmt || axisFmt(tk);
     tk.forEach(v => { const y = s(v); if (y < -1 || y > this.ih + 1) return; if (o.grid !== false && this.p.grid) this.line(0, y, this.iw, y, this.u.rule, this.mini ? .6 : .9); this.text(-8, y, tf(v), { anchor: 'end', mid: true }); });
@@ -166,4 +172,5 @@ export class Ctx {
 export function axisFmt(tk: number[]) { const st = tk.length > 1 ? Math.abs(tk[1] - tk[0]) : 1, mx = Math.max(...tk.map(Math.abs), 0); if (mx >= 1e4) { const [q, n] = mx >= 1e12 ? [1e12, 'T'] : mx >= 1e9 ? [1e9, 'B'] : mx >= 1e6 ? [1e6, 'M'] : [1e3, 'K'], k = Math.min(3, Math.max(0, Math.ceil(-Math.log10(st / q) - 1e-9))); return (v: number) => (+v ? fmt(+v / q, k).replace(/(\.\d*?)0+$/, '$1').replace(/\.$/, '') + n : '0'); } const d = st >= 1 && tk.every(t => Number.isInteger(+t)) ? 0 : Math.min(6, Math.max(0, Math.ceil(-Math.log10(st) + (String(+(st / 10 ** Math.floor(Math.log10(st))).toFixed(6)).length > 1 ? 1 : 0)))); return (v: number) => fmt(+v, d); }
 export function utcTick(tk: any[]) { const sp = tk.length > 1 ? +tk[1] - +tk[0] : 864e5; const f = sp < 36e5 ? u('%H:%M') : sp < 864e5 ? u('%-I%p') : sp < 20e8 ? u('%b %-d') : sp < 31e9 ? u('%b') : u('%Y'); let y = -1; return (v: any) => { const d = new Date(+v); if (sp < 864e5 && d.getUTCHours() === 0 && d.getUTCMinutes() === 0) return u('%b %-d')(d); const s = f(d).replace('AM', 'a').replace('PM', 'p'), yy = d.getUTCFullYear(); if (sp >= 864e5 && sp < 31e9 && yy !== y) { const first = y === -1; y = yy; return s + (first || d.getUTCMonth() === 0 || sp < 20e8 ? ` ’${String(yy).slice(2)}` : ''); } return s; }; }
 export const label = (f: Fields, k: string) => (f[k] ? pretty(f[k]) : '');
-export const filterText = (f: any) => `${String(f.col).replace(/_/g, ' ')} ${({ '=': 'is', '!=': 'is not', '>': 'over', '<': 'under', '>=': 'at least', '<=': 'at most', between: 'from', contains: 'contains', missing: 'is missing', present: 'is filled in', in: 'is one of', 'not in': 'is not one of' } as any)[f.op] || f.op} ${f.value == null ? '' : Array.isArray(f.value) ? f.value.map((v: any) => (typeof v === 'number' ? +v.toPrecision(5) : v)).join(f.op === 'between' ? ' to ' : ', ') : typeof f.value === 'number' && Math.abs(f.value) > 1e11 ? new Date(f.value).toISOString().slice(0, 10) : f.value}`.trim();
+export const filterText = (f: any): string => (f.op === 'between' && Math.abs(f.value?.[0]) > 1e11 && f.value[0] % 864e5 === 0 && f.value[1] - f.value[0] === 864e5 - 1 ? `${String(f.col).replace(/_/g, ' ')} is ${when(f.value[0])}` : words(f));
+const words = (f: any) => `${String(f.col).replace(/_/g, ' ')} ${({ '=': 'is', '!=': 'is not', '>': 'over', '<': 'under', '>=': 'at least', '<=': 'at most', between: 'from', contains: 'contains', missing: 'is missing', present: 'is filled in', in: 'is one of', 'not in': 'is not one of' } as any)[f.op] || f.op} ${f.value == null ? '' : Array.isArray(f.value) ? f.value.map((v: any) => (typeof v === 'number' ? (Math.abs(v) > 1e11 ? when(v - (v % 864e5 === 864e5 - 1 ? 864e5 - 1 : 0)) : +v.toPrecision(5)) : v)).join(f.op === 'between' ? ' to ' : ', ') : typeof f.value === 'number' && Math.abs(f.value) > 1e11 ? new Date(f.value).toISOString().slice(0, 10) : f.value}`.trim();

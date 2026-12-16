@@ -31,4 +31,17 @@ export function crosshair(c: Ctx, xs: number[], title: (i: number) => string, ro
 export const M = (f: Fields, k: string, m: Meta): Col | undefined => (f[k] ? m.cols[f[k]] : undefined);
 export const sum = (a: number[]) => d3.sum(a);
 export const say = (c: Ctx, a: KV[], f: (v: any) => string, what: string) => { const s = [...a].sort((x, y) => y.v - x.v); if (s.length) c.fact(`${what}: highest ${f(s[0].k)} ${fmt(s[0].v)}, lowest ${f(s[s.length - 1].k)} ${fmt(s[s.length - 1].v)}, ${s.length} shown`); c.fact('values: ' + a.slice(0, 24).map(r => `${f(r.k)}=${fmt(r.v)}`).join(', ')); };
+export const total = (f: Fields) => (f.y ? { col: f.y, agg: 'sum' } : { agg: 'count' }), what = (f: Fields) => (f.y ? 'total ' + String(f.y).replace(/_/g, ' ') : 'rows');
+export const yes = (v: any) => ['1', 'true', 'yes', 'y', 't', 'won', 'win'].includes(String(v).toLowerCase());
+/** A ring slice. Angles start at the top and run clockwise. */
+export const wedge = (r0: number, r1: number, a0: number, a1: number, round = 0, pad = 0) => d3.arc()({ innerRadius: Math.max(0, r0), outerRadius: Math.max(0.01, r1), startAngle: a0, endAngle: a1, padAngle: pad, cornerRadius: round } as any)!.toString();
+export const polar = (a: number, r: number): [number, number] => [Math.cos(a - Math.PI / 2) * r, Math.sin(a - Math.PI / 2) * r];
+/** A round plot: a centred group and the biggest radius that leaves room for names. */
+export function disc(c: Ctx, side = 0, up = 12, shrink = 1) { c.plot(8, 8, 8, 8); const R0 = Math.max(8, Math.min(c.iw / 2 - (c.mini ? 2 : side), c.ih / 2 - (c.mini ? 2 : up))) / shrink; return { R0, g: c.g.append('g').attr('transform', `translate(${c.iw / 2},${c.ih / 2})`) as any }; }
+/** A name just outside a circle, on whichever side it belongs. */
+export function rim(c: Ctx, g: any, a: number, r: number, s: string, o: any = {}) { const [x, y] = polar(a, r), k = Math.cos(a - Math.PI / 2); c.text(x, y, s, { parent: g, mid: true, anchor: Math.abs(k) < .25 ? 'middle' : k > 0 ? 'start' : 'end', fill: c.u.ink, ...o }); }
+/** Same-size cells for small charts: calls back with each one's corner and size. */
+export function panes(c: Ctx, n: number, shape: number, fn: (i: number, x: number, y: number, w: number, h: number) => void, cols = 0) { let best = 1, size = 0; for (let k = 1; k <= n; k++) { const s = Math.min(c.iw / k, c.ih / Math.ceil(n / k) / shape); if (s > size) { size = s; best = k; } } const nc = cols ? Math.min(cols, n) : best, w = c.iw / nc, h = c.ih / Math.ceil(n / nc); for (let i = 0; i < n; i++) fn(i, (i % nc) * w, Math.floor(i / nc) * h, w, h); return nc; }
+/** A repeatable scatter of numbers from 0 to 1. */
+export const chance = (i: number) => ((Math.sin(i * 127.1 + 3.7) * 43758.5453) % 1 + 1) % 1;
 export type { Ctx, Fields, Params, Meta, Line };

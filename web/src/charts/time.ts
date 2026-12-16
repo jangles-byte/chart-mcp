@@ -10,7 +10,7 @@ const one = (f: Fields, p: Params, m: any) => ({ a: { kind: 'group', by: [{ col:
 /** Average of the last k steps. Starts once k steps exist, unless `early` (stacked shapes can't start with a hole). */
 export const roll = (a: (number | null)[], k: number, early = false) => (k <= 1 ? a : a.map((_, i) => { if (!early && i < k - 1 && k < a.length / 2) return null; const w = a.slice(Math.max(0, i - k + 1), i + 1).filter(v => v != null) as number[]; return w.length ? sum(w) / w.length : null; }));
 /** Lines by split, on one shared set of dates. */
-function table(d: any, f: Fields) { const pv = pivot(d.a, !!f.color), xs = [...pv.ks].map(Number).sort((a, b) => a - b), ss = bySize(pv); return { pv, xs, ss }; }
+export function table(d: any, f: Fields) { const pv = pivot(d.a, !!f.color), xs = [...pv.ks].map(Number).sort((a, b) => a - b), ss = bySize(pv); return { pv, xs, ss }; }
 const tlabel = (p: Params, d: any) => `per ${d.a.meta.grain || p.grain}`;
 
 function lines(c: Ctx, d: any, f: Fields, p: Params, opt: { area?: boolean; zero?: boolean; cum?: boolean; index?: boolean } = {}) {

@@ -24,11 +24,14 @@ export const cat = (key: string, label: string, o: RO = {}): Role => ({ key, lab
 export const date = (key: string, label = 'Date', o: RO = {}): Role => ({ key, label, accept: ['date'], ...o });
 export const any = (key: string, label: string, o: RO = {}): Role => ({ key, label, accept: ['category', 'number', 'date'], ...o });
 // ---- controls
+export const X = (key: string, label: string, def = '', main = true): Param => ({ key, label, type: 'text', def, main });
 export const R = (key: string, label: string, min: number, max: number, step: number, def: number, main = true, unit = ''): Param => ({ key, label, type: 'range', min, max, step, def, main, unit });
 export const S = (key: string, label: string, options: any[], def: any, main = true): Param => ({ key, label, type: 'select', options, def, main });
 export const T = (key: string, label: string, def: boolean, main = true): Param => ({ key, label, type: 'toggle', def, main });
 export const AGG = S('agg', 'Summarize by', ['auto', 'sum', 'mean', 'median', 'count', 'min', 'max', 'sd', 'p10', 'p90'], 'auto');
 export const GRAIN = S('grain', 'Time step', ['auto', 'minute', 'hour', 'day', 'week', 'month', 'quarter', 'year'], 'auto');
+/** Pull the pieces apart, and slide one out by name. */
+export const BOOM = [R('explode', 'Explode', 0, 1, .02, 0), X('pull', 'Slide out (a name)', '', false)];
 export const SORT = S('sort', 'Order', ['biggest first', 'smallest first', 'by name'], 'biggest first');
 export const top = (def = 16, max = 60) => R('top', 'How many', 2, max, 1, def);
 export const sortKey = (s: string) => ({ 'biggest first': 'value', 'smallest first': 'value up', 'by name': 'key' })[s] || 'value';

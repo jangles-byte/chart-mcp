@@ -10,6 +10,7 @@
   {:else}
     <div class="l"><label for={id}>{p.label}</label>{#if p.type === 'range' && !free}<span><input class="n" type="number" aria-label="{p.label}, exact" min={p.min} max={p.max} step={p.step} value={zero ? '' : v} placeholder="auto" onchange={typed} />{p.unit && !p.unit.startsWith('% ') ? p.unit : p.unit ? '%' : ''}</span>{/if}</div>
     {#if p.type === 'select'}<select {id} value={v} onchange={e => set(p.options!.find(o => String(o) === e.currentTarget.value))}>{#each p.options! as o}<option value={o}>{o}</option>{/each}</select>
+    {:else if p.type === 'text'}<input {id} type="text" value={v} onchange={e => set(e.currentTarget.value)} />
     {:else if free}<input {id} type="number" placeholder="auto" value={Math.abs(v) >= 1e9 ? '' : v} onchange={e => set(e.currentTarget.value === '' ? p.def : +e.currentTarget.value)} />
     {:else}<input {id} type="range" min={p.min} max={p.max} step={p.step} value={v} style="--p:{at}%" oninput={e => set(+e.currentTarget.value)} ondblclick={reset} title="Double-click to reset" />{/if}
   {/if}

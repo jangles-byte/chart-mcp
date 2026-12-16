@@ -268,3 +268,67 @@ def test_cut_off_file_says_so(tmp_path):
     p.write_bytes(whole[: len(whole) // 2])
     with pytest.raises(DataError, match="cut off"):
         Store().open(str(p))
+
+
+# ---- going inside a chart, and sharing it ---------------------------------
+@pytest.fixture()
+def shop(demo):
+    s = Store()
+    ses = Session(s, Engine(s))
+    ses.act({"do": "open", "path": str(demo / "coffee_shops.csv")}, "you")
+    return s, ses, s.rows("SELECT 1") and next(iter(s.sets))
+
+
+def test_digging_narrows_and_rising_restores(shop):
+    s, ses, ds = shop
+    c = ses.act({"do": "make", "type": "bar", "fields": {"x": "store", "y": "revenue"}}, "you")["chart"]
+    before = {k: ses.s["charts"][c][k] for k in ("type", "fields", "params", "filter")}
+    part = [{"col": "store", "op": "=", "value": "Harbor"}]
+    assert "item" in [w["by"] for w in ses.ways(c, part)]
+    r = ses.act({"do": "dig", "chart": c, "into": part, "by": "item"}, "you")
+    assert r["rows"] == s.rows(f"SELECT count(*) FROM \"{ds}\" WHERE store='Harbor'")[0][0]
+    assert ses.s["charts"][c]["fields"]["x"] == "item" and len(ses.s["charts"][c]["trail"]) == 1
+    ses.act({"do": "dig", "chart": c, "into": [{"col": "item", "op": "=", "value": "Tea"}]}, "you")
+    ses.act({"do": "rise", "chart": c, "to": 0}, "you")
+    assert {k: ses.s["charts"][c][k] for k in before} == before and not ses.s["charts"][c]["trail"]
+    with pytest.raises(DataError):
+        ses.act({"do": "dig", "chart": c, "into": [{"col": "store", "op": "=", "value": "Nowhere"}]}, "you")
+
+
+def test_every_chart_survives_a_dig(shop):
+    _, ses, ds = shop
+    for f in ses.suggest(ds)["fits"]:
+        cat = next((v for v in f["fields"].values() if v in ("store", "item")), None)
+        if cat:
+            c = ses.act({"do": "make", "type": f["type"], "fields": f["fields"]}, "you")["chart"]
+            got = ses.act({"do": "dig", "chart": c, "into": [{"col": cat, "op": "=", "value": {"store": "Harbor", "item": "Tea"}[cat]}]}, "you")
+            assert got["rows"] > 0, f["type"]
+
+
+def test_writing_lives_on_the_board(shop):
+    _, ses, _ = shop
+    c = ses.act({"do": "make", "type": "bar"}, "you")["chart"]
+    ses.act({"do": "board", "title": "Week one", "note": "Read me", "tiles": [{"text": "# Found\n- one", "w": 4}, {"chart": c, "w": 8, "h": 6}]}, "Claude")
+    words, chart = ses.s["board"]
+    assert words["text"].startswith("# Found") and words["chart"].startswith("t") and chart == {"chart": c, "w": 8, "h": 6}
+    ses.act({"do": "board", "tiles": ses.s["board"][::-1]}, "you")
+    assert [b["chart"] for b in ses.s["board"]] == [c, words["chart"]] and ses.s["board_note"] == "Read me"
+    with pytest.raises(DataError):
+        ses.act({"do": "board", "tiles": [{"chart": c}, {"chart": c}]}, "you")
+    ses.act({"do": "undo"}, "you")
+    assert [b["chart"] for b in ses.s["board"]][0] == words["chart"]
+
+
+def test_return_visits_match_a_separate_count(demo):
+    s, e, ds = engine(demo / "made_up_members.csv")
+    got = e.frame({"kind": "stat", "fn": "cohort", "ds": ds, "who": "member_id", "t": "visited", "grain": "month"})
+    cell = {(i, j): n for i, j, n in zip(got["i"], got["j"], got["n"])}
+    rows = list(csv.DictReader(open(demo / "made_up_members.csv")))
+    months = {}
+    for r in rows:
+        months.setdefault(r["member_id"], set()).add(r["visited"][:7])
+    first = {m: min(v) for m, v in months.items()}
+    for i, start in enumerate(sorted(set(first.values()))):
+        y, mo = int(start[:4]), int(start[5:])
+        nxt = f"{y + mo // 12}-{mo % 12 + 1:02d}"
+        assert cell.get((i, 1), 0) == sum(nxt in months[m] for m in first if first[m] == start)

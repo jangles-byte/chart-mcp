@@ -12,7 +12,9 @@ It runs on your machine. It uploads nothing, needs no account or key, and saves 
 |---|---|
 | ![A line chart split by store, with its controls](docs/chart.png) | ![A list of patterns found in the data](docs/patterns.png) |
 
-![A board of five charts: stacked area, bars, Sankey, violins and a globe](docs/board.png)
+![A board with writing beside four charts](docs/board.png)
+
+![Twelve of the 217 chart types](docs/kinds.png)
 
 All data in these pictures is invented.
 
@@ -34,13 +36,16 @@ uv run loupe samples/out/*.csv
 
 ## What it does
 
-- **The sheet.** Pick files (CSV, TSV, Parquet, JSON, Excel, SQLite) and every chart that data can make appears at once, best first. 118 kinds, in ten families: Compare, Time, Spread, Relationship, Parts, Flow, Maps, 3D, Pattern and Numbers.
+- **The sheet.** Pick files (CSV, TSV, Parquet, JSON, Excel, SQLite) and every chart that data can make appears at once, best first. 217 kinds, in ten families: Compare, Time, Spread, Relationship, Parts, Flow, Maps, 3D, Pattern and Numbers.
+- **Going in.** Click a bar, slice or place to keep it and break it down by something finer. Double-click does both at once. Drag across a stretch of time to zoom in. The trail above the chart takes you back out.
+- **Moving things.** Pies, donuts, treemaps, maps and 3D blocks explode, all at once or one slice at a time. 3D charts turn when dragged. Races and moving bubbles play through time.
 - **Controls.** Every chart has its own sliders. Double-click one to reset it. Undo covers everything, including what Claude did.
-- **Boards.** Put charts side by side. Click a bar, slice or cell, and the others show only those rows.
+- **Boards.** Put charts side by side, with your own writing between them. Click a bar, slice or cell, and the others show only those rows.
+- **Sharing.** Share a chart or a whole board, with a note if you want one. It makes a single page that opens in any browser or phone, even offline, and still shows the numbers on hover or tap. Nothing is uploaded: you send the file however you like. The page holds the numbers drawn in it, so anyone with the file can read those.
 - **Build your own.** Stack bars, lines, bands, dots, cells and reference lines on one chart.
 - **Join, stack, reshape.** Put files together, or write a query against them.
 - **Colours.** One picker for the page and one for the charts, in light and dark. The built-in palettes pass a colour-blindness check. Your own are checked as you type.
-- **Export.** PNG, SVG, the numbers as CSV, or a web page that works by itself.
+- **Export.** PNG, SVG, or the numbers as CSV.
 
 ## Patterns
 
@@ -56,7 +61,7 @@ Each result says whether it held up. A pattern is a link, not a cause, and LOUPE
 
 ## For agents
 
-LOUPE is an MCP server with 20 tools. An agent can open files, draw and adjust any chart, look at the actual picture, search for patterns and arrange boards. The person watching sees every change live and can undo it.
+LOUPE is an MCP server with 21 tools. An agent can open files, draw and adjust any chart, look at the actual picture, search for patterns, and build a board with its own writing on it. The person watching sees every change live and can undo it.
 
 **1. Start LOUPE and leave it open.** The MCP server talks to the running app at `127.0.0.1:8865`.
 
@@ -90,7 +95,8 @@ Start a new session afterwards, since most clients only load servers at the star
 3. `loupe_patterns` or `loupe_suggest` to find what's worth drawing.
 4. `loupe_make` to draw it. A pattern's `loupe_make` value can be passed straight in.
 5. `loupe_look` before saying anything about a chart. It returns the picture and the exact numbers behind it.
-6. `loupe_change` to adjust, then look again.
+6. `loupe_change` to adjust or `loupe_dig` to go inside one part, then look again.
+7. `loupe_board` to lay out the findings with writing beside them, and `loupe_export` to a `.html` file if the person wants to share it.
 
 | Tools | What they do |
 |---|---|
@@ -98,9 +104,10 @@ Start a new session afterwards, since most clients only load servers at the star
 | `loupe_describe` `loupe_sql` `loupe_combine` | Read the columns, run a read-only query, join or stack files |
 | `loupe_suggest` `loupe_chart_types` | What this data can make, and every chart's columns and controls |
 | `loupe_make` `loupe_change` `loupe_remove` | Draw, adjust and delete charts |
+| `loupe_dig` | Go inside one part of a chart, list what it could be split by, step back out |
 | `loupe_look` `loupe_numbers` | See the picture, read the rows behind it |
 | `loupe_patterns` | Search for patterns, each marked held up or not |
-| `loupe_board` `loupe_show` `loupe_colours` | Arrange charts, switch views, change colours |
+| `loupe_board` `loupe_show` `loupe_colours` | Arrange charts and writing, switch views, change colours |
 | `loupe_export` `loupe_undo` | Save where the person asks, undo or redo |
 
 **Good manners.**

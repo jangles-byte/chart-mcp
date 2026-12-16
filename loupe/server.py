@@ -93,7 +93,7 @@ def build(port=PORT):
 
     async def act(req, b):
         who = "Claude" if req.headers.get("x-loupe-caller") == "claude" else "you"
-        slow = b.get("do") in ("open", "derive", "join", "stack", "select", "tweak", "make")
+        slow = b.get("do") in ("open", "derive", "join", "stack", "select", "tweak", "make", "dig")
         return J(await run_in_threadpool(session.act, b, who) if slow else session.act(b, who))
 
     async def frames(req, b):
@@ -112,6 +112,9 @@ def build(port=PORT):
 
     async def suggest(req, b):
         return J(await run_in_threadpool(session.suggest, b["ds"], b.get("family")))
+
+    async def ways(req, b):
+        return J({"ways": await run_in_threadpool(session.ways, b.get("chart"), b.get("into"))})
 
     async def sql(req, b):
         return J(await run_in_threadpool(store.sql, b["sql"], min(int(b.get("limit", 200)), 5000)))
@@ -164,10 +167,10 @@ def build(port=PORT):
         return {"path": path, "bytes": len(data)}
 
     async def export(req, b):
-        kinds = (".png", ".svg") if b.get("view") == "board" else (".png", ".svg", ".csv", ".html")
+        kinds = (".png", ".svg", ".html") if b.get("view") == "board" else (".png", ".svg", ".csv", ".html")
         path = allowed(b["path"], kinds)        # refuse before drawing anything
         ext = Path(path).suffix.lower()
-        data, _ = await looker.shoot({"chart": b.get("chart"), "view": b.get("view"), "as": ext[1:]})
+        data, _ = await looker.shoot({"chart": b.get("chart"), "view": b.get("view"), "as": ext[1:], "numbers": bool(b.get("numbers")), "by": str(b.get("by") or "")[:80]})
         return J(await run_in_threadpool(write, path, data))
 
     async def numbers(req, b):
@@ -209,7 +212,7 @@ def build(port=PORT):
 
 
     routes = [Route("/api/state", guard(state)), Route("/api/manifest", guard(manifest)), Route("/api/events", guard(events))]
-    for name, fn in {"browse": browse, "act": act, "frames": frames, "suggest": suggest, "sql": sql, "find": find, "look": look, "captured": captured, "export": export, "numbers": numbers}.items():
+    for name, fn in {"browse": browse, "act": act, "frames": frames, "suggest": suggest, "ways": ways, "sql": sql, "find": find, "look": look, "captured": captured, "export": export, "numbers": numbers}.items():
         routes.append(Route(f"/api/{name}", guard(fn), methods=["POST"]))
     routes += [Route("/", page), Route("/{path:path}", page)]
     app = Starlette(routes=routes)

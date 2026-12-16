@@ -22,6 +22,10 @@ saying anything about a chart. Never describe a chart you haven't looked at.
 Every chart has its own columns and controls: loupe_chart_types(type=...) lists them with their ranges.
 For patterns, use loupe_patterns first. It checks each one on rows it held back. Say whether a pattern held up.
 Filters are lists like [{"col": "state", "op": "=", "value": "Ohio"}]. Ops: = != > >= < <= in, not in, between, contains, missing, present.
+To see what's inside one bar, slice or place, use loupe_dig: it keeps that part and splits it by something finer, with a way back.
+To share findings, build a board: loupe_board puts charts next to your own writing, and a note under the title. Write what the
+person asked about, plainly, using only numbers you saw in loupe_look. Then loupe_export to .html makes one page anyone can open.
+Pies, donuts, treemaps, maps and several 3D charts have an `explode` control (0 to 1); charts with `at` play through time.
 LOUPE keeps data in memory only. It saves nothing unless the person asks for an export, and then only where they say."""
 
 app = MCPServer("loupe", title="LOUPE", instructions=GUIDE)
@@ -201,6 +205,18 @@ def loupe_look(what: str = "chart", chart: str | None = None, width: int = 1000,
 
 
 @app.tool()
+def loupe_dig(into: list[dict] | None = None, by: str | None = None, chart: str | None = None, back: int | None = None, ways: bool = False) -> str:
+    """Go inside one part of a chart. `into` is the part, like [{"col": "state", "op": "=", "value": "Ohio"}] or a stretch [{"col": "date", "op": "between", "value": ["2025-03-01", "2025-03-31"]}]; `by` is the column to split it by (best one picked if left out). `ways`=true only lists what that part could be split by. `back` steps out: 1 is one level, 0 is all the way to the whole chart. Then loupe_look."""
+    cid = chart or call("state")["open"]
+    if ways:
+        return short(call("ways", {"chart": cid, "into": into}))
+    if back is not None:
+        depth = len(call("state")["charts"].get(cid, {}).get("trail") or [])
+        return short(act("rise", chart=cid, to=0 if back == 0 else max(0, depth - back)))
+    return short(act("dig", chart=cid, into=into, by=by))
+
+
+@app.tool()
 def loupe_numbers(chart: str | None = None, limit: int = 200) -> str:
     """The rows behind a chart, exactly as drawn."""
     return short(call("numbers", {"chart": chart or call("state")["open"], "limit": limit}))
@@ -217,17 +233,17 @@ def loupe_patterns(dataset: str | None = None, about: str | None = None, filter:
 
 
 @app.tool()
-def loupe_board(add: list[str] | None = None, remove: list[str] | None = None, tiles: list[dict] | None = None, title: str | None = None, focus: list[dict] | None = None, show: bool = True) -> str:
-    """Arrange several charts together. `tiles` sets the whole layout: [{"chart": "c1", "w": 6, "h": 6}], w out of 12 across. `focus` is a filter applied to every chart on the board; [] clears it."""
+def loupe_board(add: list[str] | None = None, remove: list[str] | None = None, tiles: list[dict] | None = None, title: str | None = None, note: str | None = None, focus: list[dict] | None = None, show: bool = True) -> str:
+    """Arrange charts and writing together. `tiles` sets the whole layout in reading order: [{"text": "# What changed\\nSales rose **35%** in December.", "w": 4, "h": 5}, {"chart": "c1", "w": 8, "h": 6}], w out of 12 across, h in rows of about 56 pixels. `note` goes under the title. Writing understands "# " headings, "- " lists and **bold**. Leaving a tile out takes it off the board. `focus` is a filter applied to every chart on the board; [] clears it."""
     for c in add or []:
         act("pin", chart=c)
     for c in remove or []:
         act("unpin", chart=c)
     if focus is not None:
         act("select", filter=focus)
-    act("board", tiles=tiles, title=title, show=show)
+    act("board", tiles=tiles, title=title, note=note, show=show)
     s = call("state")
-    return short({"title": s["board_title"], "tiles": s["board"], "focus": s["filter"]})
+    return short({"title": s["board_title"], "note": s["board_note"], "tiles": s["board"], "focus": s["filter"]})
 
 
 @app.tool()
@@ -249,9 +265,9 @@ def loupe_colours(page: str | None = None, charts: str | None = None, mode: str 
 
 
 @app.tool()
-def loupe_export(path: str, chart: str | None = None, board: bool = False) -> str:
-    """Save a chart, only when the person asks and only where they say. The ending picks the kind: .png, .svg, .csv (the numbers) or .html (a page that works on its own). The board saves as .png or .svg. Never replaces a file."""
-    return short(call("export", {"path": path, "view": "board" if board else "chart", "chart": None if board else chart or call("state")["open"]}))
+def loupe_export(path: str, chart: str | None = None, board: bool = False, numbers: bool = False, by: str | None = None) -> str:
+    """Save a chart, only when the person asks and only where they say. The ending picks the kind: .png, .svg, .csv (the numbers) or .html (one page to share: works on its own, on phones too, notes included). `numbers` adds a table of the drawn numbers to the page, `by` a name or team. The board saves as .png, .svg or .html. The file holds the numbers drawn, so say that before sharing it. Never replaces a file."""
+    return short(call("export", {"path": path, "view": "board" if board else "chart", "chart": None if board else chart or call("state")["open"], "numbers": numbers, "by": by}))
 
 
 @app.tool()

@@ -1,20 +1,20 @@
 import { AGG, GRAIN, R, S, T, any, cat, measure, num, pretty, val, type Def } from '../core/def';
-import { fmt, when, type Ctx } from '../core/ctx';
+import { fmt, measure as wide, when, type Ctx } from '../core/ctx';
 import { Cam } from '../core/cam';
 import { atlas, place } from '../core/atlas';
 import { mix } from '../core/color';
 import { d3, ext, kv, M, namer, pickOf, pivot, recs, type Params } from './_h';
 import { shade } from './relate';
 
-const TURN = R('turn', 'Turn', -180, 180, 1, 35, true, '°'), TILT = R('tilt', 'Tilt', 0, 90, 1, 24, true, '°'), ZOOM = R('zoom', 'Zoom', .4, 2.5, .05, 1), DEEP = R('deep', 'Perspective', 0, .6, .02, .22, false);
-const cam = (c: Ctx, p: Params, wide = 1) => { c.plot(10, 10, 10, 6);
+export const TURN = R('turn', 'Turn', -180, 180, 1, 35, true, '°'), TILT = R('tilt', 'Tilt', 0, 90, 1, 24, true, '°'), ZOOM = R('zoom', 'Zoom', .4, 2.5, .05, 1), DEEP = R('deep', 'Perspective', 0, .6, .02, .22, false);
+export const cam = (c: Ctx, p: Params, wide = 1) => { c.plot(10, 10, 10, 6);
   // Size and centre the box from where its corners actually land, leaving room for the labels round it.
   const probe = new Cam(p.turn, p.tilt, 1, 0, 0, p.deep), q = [0, 1, 2, 3, 4, 5, 6, 7].map(i => probe.at((i & 1) - .5, ((i >> 1) & 1) - .5, (i >> 2) - .5)), [x0, x1] = d3.extent(q, v => v[0]) as number[], [y0, y1] = d3.extent(q, v => v[1]) as number[];
   const side = c.mini ? 2 : c.fs(52), foot = c.mini ? 2 : c.fs(26), size = Math.min((c.iw - 2 * side) / (x1 - x0), (c.ih - 2 * foot) / (y1 - y0)) * p.zoom * wide;
   return new Cam(p.turn, p.tilt, size, c.iw / 2 - (x0 + x1) / 2 * size, c.ih / 2 - (y0 + y1) / 2 * size, p.deep); };
-const P = (a: number[][]) => 'M' + a.map(q => `${q[0].toFixed(1)},${q[1].toFixed(1)}`).join('L') + 'Z', HZ = .38;
+export const P = (a: number[][]) => 'M' + a.map(q => `${q[0].toFixed(1)},${q[1].toFixed(1)}`).join('L') + 'Z', HZ = .38;
 /** Floor, back walls, ticks and names. `s` are scales onto -0.5..0.5. */
-function box(c: Ctx, k: Cam, sx: any, sy: any, sz: any, names: string[], fx?: (v: any) => string, fy?: (v: any) => string) {
+export function box(c: Ctx, k: Cam, sx: any, sy: any, sz: any, names: string[], fx?: (v: any) => string, fy?: (v: any) => string) {
   const [bx, by] = k.back(), h = HZ, put = (x: number, y: number, z: number) => k.at(x, y, z) as number[]; [[[-.5, -.5, -h], [.5, -.5, -h], [.5, .5, -h], [-.5, .5, -h]], [[bx / 2, -.5, -h], [bx / 2, .5, -h], [bx / 2, .5, h], [bx / 2, -.5, h]], [[-.5, by / 2, -h], [.5, by / 2, -h], [.5, by / 2, h], [-.5, by / 2, h]]].forEach((q, i) => c.g.append('path').attr('d', P(q.map(z => put(z[0], z[1], z[2])))).attr('fill', c.u.well).attr('opacity', i ? .35 : .6));
   if (c.mini) return; const ln = (a: number[], b: number[]) => { const u = put(a[0], a[1], a[2]), v = put(b[0], b[1], b[2]); c.line(u[0], u[1], v[0], v[1], c.u.rule, .9); };
   const tk = (s: any, n: number) => (s.bandwidth ? s.domain().map((v: any) => [v, s(v) + s.bandwidth() / 2]) : s.ticks(n).map((v: any) => [v, s(v)])), tx = tk(sx, 5), ty = tk(sy, 5), tz = tk(sz, 4);
@@ -22,9 +22,9 @@ function box(c: Ctx, k: Cam, sx: any, sy: any, sz: any, names: string[], fx?: (v
   const lab = (a: number[], s: string, o: any = {}) => { const u = put(a[0], a[1], a[2]); c.text(u[0] + (o.dx || 0), u[1] + (o.dy || 0), s, { mid: true, size: 10.5, ...o }); }, every = (n: number) => Math.ceil(n / 9), side = (v: number[]) => (put(v[0], v[1], v[2])[0] > k.ox ? 'start' : 'end');
   const ex = -by * .56, ey = -bx * .56, ax = side([0, ex, -h]), ay = side([ey, 0, -h]); tx.forEach(([n, v]: any, i: number) => i % every(tx.length) === 0 && lab([v, ex, -h], (fx || fmt)(n), { anchor: ax, max: 92 })); ty.forEach(([n, v]: any, i: number) => i % every(ty.length) === 0 && lab([ey, v, -h], (fy || fmt)(n), { anchor: ay, max: 92 }));
   const e = [[bx, -by], [-bx, by]].map(q => [q[0] / 2, q[1] / 2]).sort((a, b) => put(a[0], a[1], 0)[0] - put(b[0], b[1], 0)[0])[0]; tz.forEach(([n, v]: any) => lab([e[0] * 1.06, e[1] * 1.06, v], fmt(n), { anchor: 'end', dx: -4 }));
-  if (c.p.axes) { lab([0, -by * .72, -h], names[0], { anchor: 'middle', dy: 14, fill: c.u.ink, weight: 600 }); lab([-bx * .72, 0, -h], names[1], { anchor: 'middle', dy: 14, fill: c.u.ink, weight: 600 }); lab([e[0] * 1.06, e[1] * 1.06, h + .07], names[2], { anchor: 'middle', fill: c.u.ink, weight: 600 }); }
+  const far = (s: any, f: any) => (s.bandwidth ? .6 + (Math.min(92, Math.max(...s.domain().map((v: any) => wide(String(f ? f(v) : v), c.fs(10.5))))) + 8) / k.size : .72); if (c.p.axes) { lab([0, -by * far(sx, fx), -h], names[0], { anchor: 'middle', dy: 14, fill: c.u.ink, weight: 600 }); lab([-bx * far(sy, fy), 0, -h], names[1], { anchor: 'middle', dy: 14, fill: c.u.ink, weight: 600 }); lab([e[0] * 1.06, e[1] * 1.06, h + .07], names[2], { anchor: 'middle', fill: c.u.ink, weight: 600 }); }
 }
-const L3 = (a: number[], r = .5) => d3.scaleLinear().domain(ext(a)).nice(5).range([-r, r]);
+export const L3 = (a: number[], r = .5) => d3.scaleLinear().domain(ext(a)).nice(5).range([-r, r]);
 export const solid: Def[] = [
   { id: 'scatter3', name: '3D scatter', family: '3D', blurb: 'Three numbers at once. Drag to turn it.', weight: 5.4, aspect: .72, roles: [num('x', 'Across'), num('y', 'Deep', { second: true }), num('z', 'Up', { second: true }), cat('color', 'Colour by', { optional: true, max: 8 })], params: [TURN, TILT, ZOOM, R('dot', 'Dot size', .5, 14, .5, 4), R('solid', 'Solidness', .05, 1, .05, .75), R('rows', 'Points', 100, 8000, 100, 1200), T('drop', 'Lines to the floor', false), DEEP], frame: (f, p) => ({ a: { kind: 'rows', cols: [f.x, f.y, f.z, f.color].filter(Boolean), need: [f.x, f.y, f.z], limit: p.rows } }),
     draw(c, d, f, p) { const r = recs(d.a), gs = f.color ? [...new Set(r.map(q => q[f.color]))] : [], col = c.colorOf(f.color, gs); if (f.color) c.legend(gs.slice(0, 9).map(g => [String(g), col(g)]), { shape: 'dot' }); const k = cam(c, p), sx = L3(r.map(q => q[f.x])), sy = L3(r.map(q => q[f.y])), sz = L3(r.map(q => q[f.z]), HZ); box(c, k, sx, sy, sz, [f.x, f.y, f.z].map(pretty)); const a = r.map(q => ({ q, s: k.at(sx(q[f.x]), sy(q[f.y]), sz(q[f.z])) })).sort((u, v) => u.s[2] - v.s[2]), [n0, n1] = ext(a.map(q => q.s[2])); if (p.drop && !c.mini && a.length < 800) a.forEach(({ q, s }) => { const b = k.at(sx(q[f.x]), sy(q[f.y]), -HZ); c.line(s[0], s[1], b[0], b[1], c.u.line, .6).attr('opacity', .6); }); c.dots(a.map(({ q, s }) => { const t = (s[2] - n0) / (n1 - n0 || 1), b = f.color ? col(q[f.color]) : c.main; return { x: s[0], y: s[1], r: (c.mini ? 1.2 : p.dot) * (.7 + .5 * t), c: mix(c.u.card, b, .5 + .5 * t), tip: { lines: [[pretty(f.x), fmt(q[f.x])], [pretty(f.y), fmt(q[f.y])], [pretty(f.z), fmt(q[f.z])], ...(f.color ? [[pretty(f.color), String(q[f.color]), b]] : [])] as any, pick: pickOf(c, f.color, q[f.color]) } }; }), p.solid); c.fact(`${r.length} points; ${[f.x, f.y, f.z].map(z => `${pretty(z)} ${ext(r.map(q => q[z])).map(v => fmt(v)).join(' to ')}`).join(', ')}`); } },

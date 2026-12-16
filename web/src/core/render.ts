@@ -5,7 +5,7 @@ import { Ctx, filterText, fmt, when } from './ctx';
 import { fill, pretty, type Meta, type Params, type Req } from './def';
 import type { Look } from './themes';
 
-export interface Chart { id: string; type: string; ds: string; fields: any; params: Params; title: string; note: string; marks: any[]; filter: any[]; spec?: any }
+export interface Chart { id: string; type: string; ds: string; fields: any; params: Params; title: string; note: string; marks: any[]; filter: any[]; spec?: any; trail?: any[] }
 export const metaOf = (ds: any): Meta => ({ cols: Object.fromEntries(ds.columns.map((c: any) => [c.name, c])), rows: ds.rows, ds: ds.id, name: ds.name });
 
 // ---- asking the engine: requests made in the same moment travel together, and answers are kept while the tab is open
@@ -50,6 +50,6 @@ export function titleOf(ch: Chart, meta: Meta): string {
 }
 export function details(ch: Chart, c: Ctx, data: any, meta: Meta, ds: any, extra: any[] = []) {
   const all = [...(ch.filter ?? []), ...extra], ax = (a: any) => a && { label: a.label, range: a.domain && (a.domain.length > 12 ? [...a.domain.slice(0, 12), `…${a.domain.length} in all`] : a.domain).map((v: any) => (v instanceof Date ? when(+v) : typeof v === 'number' ? +v.toPrecision(6) : v)) };
-  return { chart: ch.id, type: ch.type, title: titleOf(ch, meta), dataset: ds.name, fields: ch.fields, axes: { x: ax(c.axes.x), y: ax(c.axes.y) }, facts: c.facts.slice(0, 40), caveats: caveats(data, ds, all), filter: all.length ? all : undefined };
+  return { chart: ch.id, type: ch.type, title: titleOf(ch, meta), dataset: ds.name, fields: ch.fields, axes: { x: ax(c.axes.x), y: ax(c.axes.y) }, facts: c.facts.slice(0, 40), caveats: caveats(data, ds, all), filter: all.length ? all : undefined, inside: ch.trail?.length ? ['everything', ...ch.trail.map(t => t.label)] : undefined };
 }
 export { d3, fmt };

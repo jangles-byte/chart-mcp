@@ -3,15 +3,15 @@ import { fmt, pct, type Ctx } from '../core/ctx';
 import { d3, ext, M, namer, pickOf, pivot, recs, type Fields, type Params } from './_h';
 
 const X = num('x', 'Across'), Y = num('y', 'Up', { second: true }), C = cat('color', 'Colour by', { optional: true, max: 8 }), ROWS = R('rows', 'Points', 100, 20000, 100, 3000), DOT = R('dot', 'Dot size', .5, 16, .25, 3.5), SOLID = R('solid', 'Dot strength', .05, 1, .05, .6), TRIM = R('trim', 'Trim extremes', 0, 20, .5, 0, true, '%');
-const pts = (f: Fields, p: Params) => ({ kind: 'rows', cols: [f.x, f.y, f.size, f.color, f.name].filter(Boolean), need: [f.x, f.y], limit: p.rows });
+export const pts = (f: Fields, p: Params) => ({ kind: 'rows', cols: [f.x, f.y, f.size, f.color, f.name].filter(Boolean), need: [f.x, f.y], limit: p.rows });
 const trimmed = (a: number[], t: number): [number, number] => { if (!t) return ext(a); const s = [...a].sort(d3.ascending); return [d3.quantileSorted(s, t / 200)!, d3.quantileSorted(s, 1 - t / 200)!]; };
-function cloud(c: Ctx, r: any[], f: Fields, p: Params) {
+export function cloud(c: Ctx, r: any[], f: Fields, p: Params) {
   const gs = f.color ? [...new Set(r.map(q => q[f.color]))].filter(v => v != null) : [], col = c.colorOf(f.color, gs), by = M(f, 'color', c.meta), num2 = f.color && by?.type === 'number' && by.distinct > 8; let cf = (q: any) => (f.color ? col(q[f.color]) : c.main);
   if (num2) { const [a, b] = ext(gs as number[]); cf = q => c.t.seq(.15 + .85 * ((q[f.color] - a) / (b - a || 1))); c.ramp(a, b, pretty(f.color), t => c.t.seq(.15 + .85 * t)); } else if (f.color) c.legend([...gs].map(String).sort((a, b) => d3.ascending(by?.top?.findIndex(t => t[0] === a) ?? 0, by?.top?.findIndex(t => t[0] === b) ?? 0)).slice(0, 9).map(g => [g, col(g)]), { shape: 'dot' });
   c.head().plot(56, 42); const dx = trimmed(r.map(q => q[f.x]), p.trim || 0), dy = trimmed(r.map(q => q[f.y]), p.trim || 0), x = c.linear(dx, [0, c.iw]), y = c.linear(dy, [c.ih, 0]); c.yAxis(y, { label: pretty(f.y) }); c.xAxis(x, { label: pretty(f.x), grid: true }); const vis = r.filter(q => q[f.x] >= x.domain()[0] && q[f.x] <= x.domain()[1] && q[f.y] >= y.domain()[0] && q[f.y] <= y.domain()[1]); return { x, y, cf, vis };
 }
 const tipXY = (f: Fields, q: any, cf: any) => [...(f.name ? [['', String(q[f.name])]] : []), [pretty(f.x), fmt(q[f.x])], [pretty(f.y), fmt(q[f.y])], ...(f.size ? [[pretty(f.size), fmt(q[f.size])]] : []), ...(f.color ? [[pretty(f.color), String(q[f.color]), cf(q)]] : [])] as any;
-const strength = (r: number) => (Math.abs(r) < .1 ? 'no real link' : Math.abs(r) < .3 ? 'a weak link' : Math.abs(r) < .6 ? 'a clear link' : 'a strong link') + (Math.abs(r) < .1 ? '' : r > 0 ? ', rising together' : ', one rises as the other falls');
+export const strength = (r: number) => (Math.abs(r) < .1 ? 'no real link' : Math.abs(r) < .3 ? 'a weak link' : Math.abs(r) < .6 ? 'a clear link' : 'a strong link') + (Math.abs(r) < .1 ? '' : r > 0 ? ', rising together' : ', one rises as the other falls');
 
 export const relate: Def[] = [
   { id: 'scatter', name: 'Scatter', family: 'Relationship', blurb: 'Two numbers, one dot per row. The starting point for “does this go with that?”', weight: 8.9, aspect: .6, roles: [X, Y, C], params: [ROWS, DOT, SOLID, TRIM, S('line', 'Trend line', ['none', 'straight', 'curve', 'smooth'], 'none'), R('level', 'Margin', 50, 99, 1, 95, false, '%')], frame: (f, p) => ({ a: pts(f, p), ...(p.line !== 'none' ? { b: { kind: 'stat', fn: 'fit', x: f.x, y: f.y, how: p.line, level: p.level } } : {}) }),

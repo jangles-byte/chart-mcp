@@ -27,7 +27,7 @@ class Session:
         self.manifest = m
         self.rev = 0
         self.undo, self.redo = [], []
-        self.s = {"charts": {}, "open": None, "view": "sheet", "ds": None, "board": [], "board_title": "Board", "filter": [],
+        self.s = {"charts": {}, "open": None, "view": "sheet", "ds": None, "board": [], "board_title": "Board", "board_note": "", "filter": [],
                   "look": {"ui": m["themes"][0]["id"], "chart": m["palettes"][0]["id"], "mode": "light", "custom": None},
                   "findings": None, "n": 0}
         self.activity = []
@@ -377,6 +377,111 @@ class Session:
         auto = {r["key"] for r in t["roles"] if r.get("optional")}
         return {k: v for k, v in got.items() if k in f or k not in auto}
 
+    # ---- going inside one part of a chart --------------------------------
+    def ways(self, cid, into=None):
+        """Columns that split one part of a chart further, best first: ones that live inside it, then the rest."""
+        from .data import q
+        c = self.chart(cid)
+        ds, into = self.store.get(c["ds"]), into or []
+        flt = (c.get("filter") or []) + into
+        fixed = {f["col"] for f in flt if f.get("op", "=") == "="}
+        used = {x for v in c["fields"].values() for x in (v if isinstance(v, list) else [v])}
+        role = {"accept": ["category"]}
+        cats = [x for x in ds["columns"] if x["name"] not in fixed | (used - {f["col"] for f in into}) and self.fits(role, x) and not (x["type"] == "number" and x.get("geo")) and 2 <= x["distinct"] <= 3000]
+        cats = sorted(cats, key=lambda x: -self.rank(role, x, ds))[:12]
+        dates = [x for x in ds["columns"] if x["type"] == "date"][:2]
+        if not cats and not dates:
+            return []
+        w = self.engine.where(ds["id"], flt)
+        sel = [f"count(DISTINCT {q(x['name'])})" for x in cats + dates]
+        got = self.store.rows(f"SELECT {', '.join(sel)} FROM {q(ds['id'])}{w}")[0]
+        outer = next((f["col"] for f in reversed(into) if f.get("op", "=") == "="), None)
+        pairs = self.store.rows("SELECT " + ", ".join(f"count(DISTINCT ({q(x['name'])}, {q(outer)}))" for x in cats) + f" FROM {q(ds['id'])} WHERE {q(outer)} IS NOT NULL")[0] if outer and cats else [0] * len(cats)
+        out = [{"by": x["name"], "parts": int(n), "kind": "group", "number": x["type"] == "number", "inside": bool(outer) and int(p) == x["distinct"] and x["distinct"] > self.store.col(ds["id"], outer)["distinct"]}
+               for x, n, p in zip(cats, got, pairs) if n >= 2]
+        times = [{"by": x["name"], "parts": int(n), "kind": "time", "inside": False} for x, n in zip(dates, got[len(cats):]) if n >= 2]
+        plain = [x for x in out if not x["number"] or x["parts"] <= 7 and x["inside"]]
+        return sorted(plain, key=lambda x: not x["inside"]) + times + [x for x in out if x not in plain]
+
+    def do_dig(self, a, who):
+        """Keep one part of a chart and split it by something finer. The way back is kept on the chart."""
+        c = self.chart(a.get("chart"))
+        into = a.get("into") or []
+        into = into if isinstance(into, list) else [into]
+        ds, t = self.store.get(c["ds"]), self.charts_by_id[c["type"]]
+        narrower = {f["col"] for f in into if f.get("op") == "between"}
+        flt = [f for f in c.get("filter") or [] if not (f.get("op") == "between" and f["col"] in narrower)] + into
+        n = self.store.rows(f'SELECT count(*) FROM "{ds["id"]}"{self.engine.where(ds["id"], flt)}')[0][0]
+        if not n:
+            raise DataError("There are no rows in that part.")
+        eq = [f["col"] for f in into if f.get("op", "=") == "="]
+        by, fields, kind, names = a.get("by"), {**c["fields"]}, t["id"], {x["name"]: x for x in ds["columns"]}
+        if by and by not in names:
+            raise DataError(f"{ds['id']} has no column {by!r}.")
+        ways = [] if by else self.ways(c["id"], into)
+        if not by and (eq or not into):
+            if not ways:
+                raise DataError("There's nothing left to break this down by.")
+            by = ways[0]["by"]
+        elif not by and len(into) == 1 and names[into[0]["col"]]["type"] == "date" and a.get("step"):
+            from .data import q
+            k = self.store.rows(f'SELECT count(DISTINCT {q(into[0]["col"])}) FROM {q(ds["id"])}{self.engine.where(ds["id"], flt)}')[0][0]
+            by = None if k >= 4 else next((w["by"] for w in ways if w["kind"] == "group"), None)
+        params = {**c["params"]}
+        if by:
+            col = names[by]
+            value = next((fields[k] for k in ("y", "v", "col", "size", "value", "z", "x") if isinstance(fields.get(k), str) and names[fields[k]]["type"] == "number" and fields[k] != by), None)
+            home = next((r for r in t["roles"] for e in reversed(eq) if e in (fields.get(r["key"]) if isinstance(fields.get(r["key"]), list) else [fields.get(r["key"])])), None)
+            if home and home.get("multi") and self.fits(home, col):
+                left = [x for x in fields[home["key"]] if x not in eq and x != by]
+                more = [w["by"] for w in (ways or self.ways(c["id"], into)) if w["kind"] == "group" and not w["number"] and w["by"] not in left + [by]]
+                cols = left + [by] if left and not a.get("by") else [by] + left
+                cols += more[:max(0, home.get("min", 1) - len(cols))]
+                fields = {**fields, home["key"]: cols} if len(cols) >= home.get("min", 1) else None
+            elif home and self.fits(home, col):
+                fields[home["key"]] = by
+                for r in t["roles"]:
+                    k = r["key"]
+                    if k != home["key"] and fields.get(k) in [*eq, by]:
+                        nxt = next((w["by"] for w in (ways or self.ways(c["id"], into)) if w["kind"] == "group" and w["by"] not in fields.values() and self.fits(r, names[w["by"]])), None)
+                        if r.get("optional"):
+                            fields.pop(k)
+                        elif nxt:
+                            fields[k] = nxt
+                        else:
+                            fields = None
+                            break
+            else:
+                fields = None
+            if fields is None:                                  # this kind of chart can't show that split, so use one that can
+                kind = "line" if col["type"] == "date" else "bar" if col["type"] != "number" or col.get("groupable") else "histogram"
+                fields = {"col": by} if kind == "histogram" else {"x": by, **({"y": value} if value else {})}
+            t2 = self.charts_by_id[kind]
+            fields = self.defaults_only(t2, ds, fields)
+            if kind != c["type"]:
+                ok = {p["key"] for p in t2["params"]}
+                params = {k: v for k, v in params.items() if k in ok and (k in self.manifest["shared"] or k == "agg")}
+        for f in into:                                          # a narrower stretch of time deserves finer steps
+            if names[f["col"]]["type"] == "date" and params.get("grain"):
+                params.pop("grain")
+        from_here = {k: copy.deepcopy(c[k]) for k in ("type", "fields", "params", "title", "marks", "filter", "spec") if k in c}
+        new = {**c, "type": kind, "fields": fields, "params": {k: v for k, v in params.items() if k != "pull"}, "filter": flt, "title": "" if by else c["title"], "trail": [*(c.get("trail") or []), {**from_here, "label": say(into, names)}]}
+        self.s["charts"][c["id"]] = new
+        self.log(who, f"went into {say(into, names) or 'a chart'}" + (f" by {by}" if by else ""))
+        return {"chart": c["id"], "into": into, "by": by, "type": kind, "fields": fields, "rows": n, "depth": len(new["trail"])}
+
+    def do_rise(self, a, who):
+        """Step back out. `to` is how deep to end up (0 is the whole chart); left out, it's one step."""
+        c = self.chart(a.get("chart"))
+        trail = c.get("trail") or []
+        if not trail:
+            raise DataError("This chart already shows everything.")
+        to = len(trail) - 1 if a.get("to") is None else max(0, min(len(trail) - 1, int(a["to"])))
+        was = {k: v for k, v in trail[to].items() if k != "label"}
+        self.s["charts"][c["id"]] = {**c, **copy.deepcopy(was), "trail": trail[:to]}
+        self.log(who, "stepped back out")
+        return {"chart": c["id"], "depth": to}
+
     def do_copy(self, a, who):
         c = self.chart(a.get("chart"))
         self.s["n"] += 1
@@ -402,11 +507,22 @@ class Session:
         if "tiles" in a:
             out = []
             for b in a["tiles"]:
-                self.chart(b["chart"])
-                out.append({"chart": b["chart"], "w": max(2, min(12, int(b.get("w", 6)))), "h": max(2, min(16, int(b.get("h", 6))))})
+                size = {"w": max(2, min(12, int(b.get("w") or 6))), "h": max(2, min(16, int(b.get("h") or (3 if "text" in b else 6))))}
+                if "text" in b:                                 # writing sits on the board like a chart does, and has an id like one
+                    if not re.fullmatch(r"t\d+", str(b.get("chart") or "")):
+                        self.s["n"] += 1
+                        b = {**b, "chart": f"t{self.s['n']}"}
+                    out.append({"chart": b["chart"], **size, "text": str(b["text"])[:6000]})
+                else:
+                    self.chart(b.get("chart"))
+                    out.append({"chart": b["chart"], **size})
+            if len({b["chart"] for b in out}) < len(out):
+                raise DataError("The same chart is on the board twice. Duplicate it first if you want two.")
             self.s["board"] = out
         if a.get("title") is not None:
             self.s["board_title"] = str(a["title"])[:120]
+        if a.get("note") is not None:
+            self.s["board_note"] = str(a["note"])[:6000]
         if a.get("show"):
             self.s["view"] = "board"
         self.log(who, quiet=who == "you", text="arranged the board")
@@ -456,6 +572,25 @@ class Session:
             self._drop(k)
         if self.s["ds"] not in self.store.sets:
             self.s["ds"] = next(iter(self.store.sets), None)
+
+
+def say(into, names):
+    """A part's name, short enough for the trail."""
+    def one(v, col):
+        if col["type"] == "date" and isinstance(v, (int, float)):
+            t = time.gmtime(v / 1000)
+            return time.strftime("%b ", t) + str(t.tm_mday) + time.strftime(", %Y" if v % 864e5 < 1 else " %H:%M", t)
+        return f"{v:,.4g}" if isinstance(v, float) and abs(v) < 1e4 else f"{v:,.0f}" if isinstance(v, (int, float)) else str(v)
+    out = []
+    for f in into:
+        col, v = names[f["col"]], f.get("value")
+        if f.get("op") == "between":
+            a, b = one(v[0], col), one(v[1] - 1 if col["type"] == "date" and v[1] % 864e5 == 0 and v[1] - v[0] >= 864e5 else v[1], col)
+            a, b = (a, one(v[1] - 1 - (v[1] - 1) % 864e5, col)) if col["type"] == "date" and v[0] % 864e5 == 0 and (v[1] + 1) % 864e5 == 0 else (a, b)
+            out.append(a if a == b else f"{a} to {b}")
+        else:
+            out.append(one(v, col))
+    return ", ".join(out)
 
 
 def kinds(role):

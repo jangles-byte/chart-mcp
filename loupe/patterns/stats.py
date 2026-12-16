@@ -527,3 +527,28 @@ def f_drivers(e, r):
 FRAMES = {"density": f_density, "density2d": f_density2d, "corr": f_corr, "fit": f_fit, "resid": f_resid, "acf": f_acf, "periods": f_periods, "split": f_split,
           "changes": f_changes, "odd": f_odd, "shapes": f_shapes, "clusters": f_clusters, "leadlag": f_leadlag, "qq": f_qq, "survive": f_survive,
           "calib": f_calib, "control": f_control, "tree": f_tree, "ahead": f_ahead, "drivers": f_drivers}
+
+
+def f_cohort(e, r):
+    """People grouped by when they first appeared, and how many were seen again in each later step."""
+    from ..data import q
+    g = r.get("grain", "month")
+    if g not in ("day", "week", "month", "quarter"):
+        raise _err(f"Unknown time step {g!r}. Use: day, week, month, quarter.")
+    ds, who, t = r["ds"], q(r["who"]), q(r["t"])
+    w = e.where(ds, r.get("filter"), [f"{who} IS NOT NULL", f"{t} IS NOT NULL"])
+    rows = e.s.rows(f"""WITH s AS (SELECT DISTINCT {who} w, date_trunc('{g}', {t}) d FROM {q(ds)}{w}), f AS (SELECT w, min(d) a FROM s GROUP BY 1)
+      SELECT epoch_ms(a), date_diff('{g}', a, d) j, count(*) FROM s JOIN f USING (w) GROUP BY 1, 2 ORDER BY 1, 2""")
+    keep = int(r.get("keep", 13))
+    starts = sorted({x[0] for x in rows})
+    need(len(starts), 2, f"{g}s in which someone first appeared")
+    cut = starts[-max(keep, 24):]
+    at = {s: i for i, s in enumerate(cut)}
+    size = {x[0]: x[2] for x in rows if x[1] == 0}
+    got = [(at[a], int(j), int(n)) for a, j, n in rows if a in at and j < keep]
+    total = e.s.rows(f"SELECT count(*) FROM {q(ds)}{w}")[0][0]
+    return {"starts": cut, "size": [size[s] for s in cut], "i": [x[0] for x in got], "j": [x[1] for x in got], "n": [x[2] for x in got],
+            "meta": {"total": total, "used": total, "cut": len(cut) < len(starts)}}
+
+
+FRAMES["cohort"] = f_cohort

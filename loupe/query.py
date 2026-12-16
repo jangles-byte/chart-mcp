@@ -78,11 +78,20 @@ class Engine:
                 raise DataError(f"Unknown filter {op!r}. Use: {', '.join(list(OPS) + ['in', 'not in', 'between', 'contains', 'missing', 'present'])}.")
         return " WHERE " + " AND ".join(parts) if parts else ""
 
-    def dim(self, ds, d):
+    def within(self, ds, c, flt):
+        """A column's range once filters on it are counted, so zooming in gets finer steps and bins."""
+        col = self.s.col(ds, c)
+        if col["type"] not in ("date", "number") or not any(f["col"] == c and f.get("op") in ("between", ">", ">=", "<", "<=") for f in flt or []):
+            return col
+        x = f"epoch_ms({q(c)})" if col["type"] == "date" else self.num(ds, c)
+        lo, hi = self.s.rows(f"SELECT min({x}), max({x}) FROM {q(ds)}{self.where(ds, flt)}")[0]
+        return col if lo is None else {**col, "min": lo, "max": hi}
+
+    def dim(self, ds, d, flt=None):
         """A grouping: a plain column, a date cut to a grain, a repeating cycle, or numbers in bins."""
         if isinstance(d, str):
             d = {"col": d}
-        c, cq, col = d["col"], q(d["col"]), self.s.col(ds, d["col"])
+        c, cq, col = d["col"], q(d["col"]), self.within(ds, d["col"], flt)
         g = d.get("grain")
         if col["type"] == "date":
             if g in CYCLES:
@@ -160,7 +169,7 @@ class Engine:
         """Group rows and summarize. by=[...], val=[{col, agg}], keeps the top `limit` of the first group and folds the rest."""
         ds = r["ds"]
         by = r["by"]
-        dims = [self.dim(ds, d) for d in by]
+        dims = [self.dim(ds, d, r.get("filter")) for d in by]
         vals, order = [], q(r["order_col"]) if r.get("order_col") else "rowid"
         for i, v in enumerate(r.get("val") or [{"agg": "count"}]):
             a = v.get("agg", "sum")
@@ -199,9 +208,9 @@ class Engine:
             meta["cut"] = True
         for i, d in enumerate(by):
             if isinstance(d, dict) and d.get("grain") == "auto" and self.s.col(ds, d["col"])["type"] == "date":
-                meta["grain"] = self.auto_grain(self.s.col(ds, d["col"]), d.get("steps", 90))
+                meta["grain"] = self.auto_grain(self.within(ds, d["col"], r.get("filter")), d.get("steps", 90))
             if isinstance(d, dict) and d.get("bins") and self.s.col(ds, d["col"])["type"] == "number":
-                c = self.s.col(ds, d["col"])
+                c = self.within(ds, d["col"], r.get("filter"))
                 meta.setdefault("step", {})[str(i)] = nice_step((c["max"] - c["min"]) / d["bins"]) if c["max"] > c["min"] else 1
         word = {"sum": "total", "mean": "average", "sd": "spread of", "distinct": "different"}
         col = lambda d: d["col"] if isinstance(d, dict) else d
@@ -280,7 +289,7 @@ class Engine:
 
     def f_box(self, r):
         ds, x = r["ds"], self.num(r["ds"], r["col"])
-        by = self.dim(ds, r["by"]) if r.get("by") else "'all'"
+        by = self.dim(ds, r["by"], r.get("filter")) if r.get("by") else "'all'"
         need = [f"{q(r['col'])} IS NOT NULL"] + ([f"{q(r['by']['col'] if isinstance(r['by'], dict) else r['by'])} IS NOT NULL"] if r.get("by") else [])
         w = self.where(ds, r.get("filter"), need)
         lim, sort = int(r.get("limit", 20)), {"median": "med DESC", "size": "n DESC", "name": "g"}.get(r.get("sort", "median"), "med DESC")
@@ -326,7 +335,7 @@ class Engine:
         if t and self.s.col(ds, t)["type"] == "date":
             g = r.get("grain", "auto")
             if g == "auto":
-                g = self.auto_grain(self.s.col(ds, t), 400)
+                g = self.auto_grain(self.within(ds, t, r.get("filter")), 400)
             f = self.f_group({"ds": ds, "by": [{"col": t, "grain": g}], "val": [{"col": y, "agg": agg}], "sort": "key", "filter": r.get("filter"), "max": 100000})
             xs, ys = f["cols"]["g0"], f["cols"]["v0"]
             xs, ys, filled = fill_gaps(xs, ys, g, 0.0 if agg in ("count", "sum") else None)

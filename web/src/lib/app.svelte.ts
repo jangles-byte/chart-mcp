@@ -4,7 +4,7 @@ import { forget, framesFor, metaOf, type Chart } from '../core/render';
 import { buildLook, type Look, type LookChoice } from '../core/themes';
 
 export interface Dataset { id: string; name: string; rows: number; columns: any[]; sampled?: number; order: number;[k: string]: any }
-export interface State { charts: Record<string, Chart>; open: string | null; view: 'sheet' | 'chart' | 'board' | 'findings'; ds: string | null; board: { chart: string; w: number; h: number }[]; board_title: string; filter: any[]; filter_from?: string; look: LookChoice; findings: any; rev: number; datasets: Dataset[]; activity: { who: string; text: string; at: number }[]; can_undo: boolean; can_redo: boolean }
+export interface State { charts: Record<string, Chart>; open: string | null; view: 'sheet' | 'chart' | 'board' | 'findings'; ds: string | null; board: { chart: string; w: number; h: number; text?: string }[]; board_title: string; board_note: string; filter: any[]; filter_from?: string; look: LookChoice; findings: any; rev: number; datasets: Dataset[]; activity: { who: string; text: string; at: number }[]; can_undo: boolean; can_redo: boolean }
 const quiet = new URLSearchParams(location.search).has('quiet');
 
 class App {
@@ -12,7 +12,7 @@ class App {
   drafts = $state<Record<string, Params>>({});           // slider positions not yet confirmed by the server
   fits = $state.raw<Record<string, { fits: any[]; misses: any[] }>>({});
   toast = $state<{ text: string; bad?: boolean } | null>(null);
-  busy = $state(''); browsing = $state(false); combining = $state(false); colours = $state(false); command = $state(false); exporting = $state(false);
+  busy = $state(''); browsing = $state(false); combining = $state(false); colours = $state(false); command = $state(false); exporting = $state(false); sharing = $state<'' | 'chart' | 'board'>('');
   offline = $state(false); ready = $state(false); all = $state(false); family = $state(''); claude = $state(0);
   look: Look = $derived(buildLook(this.s?.look ?? { ui: 'paper', chart: 'ledger', mode: 'light', custom: null }));
   ds = $derived(this.s?.datasets.find(d => d.id === this.s!.ds) ?? null);
@@ -35,7 +35,17 @@ class App {
   // ---- charts
   def(c: Chart): Def { return byId[c.type]; }
   /** A chart as it should look right now, including sliders still being dragged. */
-  live(c: Chart): Chart { const d = this.drafts[c.id]; return d ? { ...c, params: { ...c.params, ...d } } : c; }
+  live(c: Chart): Chart { const d = this.drafts[c.id], m = this.moving[c.id]; return d || m ? { ...c, params: { ...c.params, ...d, ...m } } : c; }
+  moving = $state<Record<string, Params>>({});           // controls being animated; only the last frame is saved
+  #runs: Record<string, number> = {};
+  /** Slide one control from where it is to somewhere else, so people see what changes. */
+  glide(c: Chart, key: string, to: number, ms = 520, steady = false): Promise<void> {
+    cancelAnimationFrame(this.#runs[c.id]); const p = this.def(c).params.find(q => q.key === key)!, from = +(this.live(c).params[key] ?? p.def);
+    if (matchMedia('(prefers-reduced-motion: reduce)').matches && !steady) { this.set(c, { [key]: to }); return Promise.resolve(); }
+    return new Promise(ok => { const t0 = performance.now(), f = (t: number) => { const u = Math.min(1, (t - t0) / ms), e = steady ? u : 1 - (1 - u) ** 3; if (u < 1) { this.moving[c.id] = { [key]: from + (to - from) * e }; this.#runs[c.id] = requestAnimationFrame(f); } else { this.set(c, { [key]: to }); delete this.moving[c.id]; ok(); } }; this.#runs[c.id] = requestAnimationFrame(f); });
+  }
+  stop(c: Chart) { cancelAnimationFrame(this.#runs[c.id]); const m = this.moving[c.id]; if (m) { this.set(c, Object.fromEntries(Object.entries(m).map(([k, v]) => [k, +(+v).toFixed(3)]))); delete this.moving[c.id]; } }
+  async ways(c: Chart, into: any[]): Promise<any[]> { try { return (await this.post('ways', { chart: c.id, into })).ways; } catch { return []; } }
   set(c: Chart, p: Params) { this.drafts[c.id] = { ...this.drafts[c.id], ...p }; this.push(c.id); }
   #timers: Record<string, any> = {}; #flying: Record<string, boolean> = {};
   push(id: string) { if (this.#timers[id] || this.#flying[id]) return; this.#timers[id] = setTimeout(async () => { delete this.#timers[id]; const p = { ...this.drafts[id] }; if (!Object.keys(p).length) return; this.#flying[id] = true; await this.act({ do: 'tweak', chart: id, params: p }); this.#flying[id] = false; this.settle(); if (this.drafts[id]) this.push(id); }, 140); }
