@@ -48,11 +48,11 @@ like? If something else could explain it, put that column in `within`.
 
 ## 4. Write ideas down
 
-Call `chart_idea` for each one worth testing. Aim for 3 to 12.
+Call `chart_idea` for each one worth testing. Three to twelve is usual. If nothing stands out, one, two or none is right: stop the hunt and say so.
 
 - **Each idea raises the bar for all the others.** Ten good ones beat thirty hopeful ones. `drop` the weak ones.
 - **Say which way it goes and why it might be true.** Without a reason it's probably luck.
-- **One idea, one claim.** Don't write down five versions of the same thing. Pick the clearest.
+- **One idea, one claim.** Don't write down five versions of the same thing. Pick the clearest. Say only what the query checks: "rain slows bikes" is tested by bike rows alone, "only bikes" isn't.
 - **Don't overfit.** Use round thresholds and few conditions. "Over 30" travels; "between 27.4 and 31.9" doesn't.
 - **Only things that can happen again.** A one-off jump or a single odd day can't be tested. Mention it at the end as something you saw, not something confirmed.
 - **No peeking ahead.** If the point is to predict, use only what was known at that moment.
@@ -67,9 +67,10 @@ to get it through: earlier ideas keep counting.
 
 Lead with what held up, biggest and most useful first, in plain words with the size on the **locked** rows, since the open-row size is flattered. Then:
 
+- **Sizes**: give them in the person's own units. After the test the locked rows are open again, so `chart_sql` can work them out.
 - **Not sure**: say it would need more data.
 - **Didn't hold**: say how many, in a line.
-- **Saw but couldn't test**: one-off events.
+- **Saw but couldn't test**: one-off events, and anything you only noticed after the test. Call those questions, not findings, and don't go digging for more.
 - If nothing held up, say exactly that. Don't dress up a miss.
 - A pattern is a link, not a cause. Say what else could explain it.
 - Holding up isn't the same as being worth acting on. With money involved, say what the test leaves out: fees, costs, whether you could really have acted in time.

@@ -577,6 +577,8 @@ class Hunt:
         if p > .05 or abs(tau) < .1:
             return
         whole = slope(y)[0] * n
+        if whole * s <= 0 or abs(whole) < .2 * np.std(raw):          # the whole stretch ends about where it began
+            return
         base = float(np.median(raw[:max(5, n // 10)]))
         far = pct(base, base + whole)
         self.add("trend", f"{cap(nm)} has been {'climbing' if s > 0 else 'falling'}: about {far or num(abs(whole))} from {day(xs[0], grain)} to {day(xs[-1], grain)}.",

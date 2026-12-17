@@ -247,10 +247,10 @@ def chart_idea(idea: str | None = None, sql: str | None = None, claim: str | Non
     """Write down one pattern to be tested later on the locked rows. Say it in one plain sentence (`idea`), and as a query plus a claim that Chart-MCP can check by itself.
     `sql`: one SELECT on the open dataset that gives the columns below. Make new columns here: weekday, ratios, lag() for yesterday, GROUP BY day. The same query runs on the locked rows later, so use no facts about single dates. No joins or unions. Keep a date column in the result if the data has dates.
     `claim`: "higher" or "lower" (y on rows where the true/false column `when` is true), "rises" or "falls" (y as x goes up), "above" or "below" (the average of y against `value`).
-    `within`: columns to hold equal, to rule out another explanation. `unit`: the column whose rows hang together, if any.
-    `chart`: how to show it, {"type", "columns", "controls", "filter"} as in chart_make, on the dataset's own columns.
+    `within`: columns to hold equal, to rule out another explanation (number columns are compared in tenths, smallest to largest). `unit`: the column whose rows hang together, if any.
+    `chart`: how to show it, {"type", "columns", "controls", "filter"} as in chart_make, on the dataset's own columns (column names differ by type: see chart_types). A wrong chart doesn't stop the idea being saved.
     Example: idea="Orders are bigger on weekends", sql="SELECT day, amount, isodow(day) >= 6 AS weekend FROM shop_open_rows", claim="higher", y="amount", when="weekend".
-    The answer says how it looks in the open rows. Every idea raises the bar for all of them, so `drop`="i3" removes a weak one."""
+    The answer says how it looks in the open rows. Its `luck` ignores how many things you looked at before picking this one, so it flatters. Every idea raises the bar for all of them, so `drop`="i3" removes a weak one."""
     if drop:
         return short(act("hunt", step="drop", id=drop))
     if not sql:

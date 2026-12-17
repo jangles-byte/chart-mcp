@@ -268,7 +268,10 @@ class Hunt:
         if d["strata"] is not None:
             a, b = within(a, d["strata"]), within(b, d["strata"])
         r = float(np.corrcoef(a, b)[0, 1]) if np.ptp(a) > 0 and np.ptp(b) > 0 else 0.0
-        return r, f"link {r:+.2f}"
+        xs, ys = (within(x, d["strata"]), within(y, d["strata"])) if d["strata"] is not None else (x - x.mean(), y - y.mean())
+        tilt = float((xs * ys).sum() / max((xs * xs).sum(), 1e-300))
+        step = np.ptp(x) < 1e10 and tilt * r > 0          # dates arrive as milliseconds, where "per one" means nothing
+        return r, f"link {r:+.2f}" + (f", about {num(tilt)} for each step of 1 in {say(idea['x'])}" if step else "")
 
     def test(self, idea, d):
         return judge(d["y"], UP[idea["claim"]], d["x"], idea.get("value"), d["t"], d["unit"], d["strata"])
@@ -324,15 +327,10 @@ class Hunt:
             d = self.fetch(i, self.held)
             got.append((i, *self.measure(i, d), self.test(i, d), len(d["y"])))
         tried = self.before + len(got)
-        # Holm: the surest idea faces the highest bar, then the next, and the first miss stops it
-        bar, order = {}, sorted(range(len(got)), key=lambda k: got[k][3])
-        passing = True
-        for at, k in enumerate(order):
-            passing = passing and got[k][3] <= SURE / (tried - at)
-            bar[k] = passing
+        bar = SURE / tried               # the same for every idea: sure ones passing must not make it easier for the last one
         out = []
-        for k, (i, size, words, p, n) in enumerate(got):
-            verdict = "held up" if bar[k] else "not sure" if p < SURE else "didn't hold"
+        for i, size, words, p, n in got:
+            verdict = "held up" if p <= bar else "not sure" if p < SURE else "didn't hold"
             faded = verdict == "held up" and abs(size) < .5 * abs(i["size"])
             proof = f"{i['checks']} Open rows: {i['words']}. Locked rows: {words}. Luck alone would do that well {luck(p)} ({n:,} rows)."
             if size * UP[i["claim"]] < 0:

@@ -368,16 +368,21 @@ class Session:
         if not h:
             raise DataError("No hunt is running. Start one first.")
         if step == "idea":
-            chart = None
+            chart, wrong = None, None
             if a.get("chart"):
-                c, ds = a["chart"], self.store.get(h.open)
-                t = self.charts_by_id.get(c.get("type"))
-                if not t:
-                    raise DataError(f"No chart type {c.get('type')!r}.")
-                fields = self.defaults_only(t, ds, c.get("columns") or {})
-                self.engine.where(ds["id"], c.get("filter"))
-                chart = {"type": t["id"], "fields": fields, "params": self.params(t, c.get("controls")), "marks": [], "filter": c.get("filter") or []}
+                try:
+                    c, ds = a["chart"], self.store.get(h.open)
+                    t = self.charts_by_id.get(c.get("type"))
+                    if not t:
+                        raise DataError(f"No chart type {c.get('type')!r}.")
+                    fields = self.defaults_only(t, ds, c.get("columns") or {})
+                    self.engine.where(ds["id"], c.get("filter"))
+                    chart = {"type": t["id"], "fields": fields, "params": self.params(t, c.get("controls")), "marks": [], "filter": c.get("filter") or []}
+                except DataError as e:          # a wrong picture is no reason to lose the idea
+                    wrong = f"The idea is written down, without its chart: {e}"
             out = h.add(a, chart)
+            if wrong:
+                out["chart_problem"] = wrong
             self.log(who, f"wrote down an idea: {h.ideas[-1]['text']}")
             return out
         if step == "drop":

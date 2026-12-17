@@ -159,3 +159,29 @@ def test_undo_cannot_bring_a_hunt_back_or_end_one(ses, tmp_path):
     assert ses.hunt and ses.sealed("Claude") == {"shop"}
     ses.act({"do": "close", "ds": "shop"}, "you")
     assert ses.hunt is None and not ses.store.sets
+
+
+def test_sure_ideas_dont_make_it_easier_for_a_lucky_one(ses, tmp_path, monkeypatch):
+    """Three real ideas pass. A fourth that luck would match 2 times in 100 must not slip through behind them."""
+    from chart_mcp.patterns import referee
+    go(ses, "start", path=str(shop(tmp_path / "shop.csv")))
+    for k in range(4):
+        go(ses, "idea", **{**WEEKEND, "idea": f"idea {k}"})
+    odds = iter([1e-9, 1e-9, 1e-9, .022])
+    monkeypatch.setattr(referee.Hunt, "test", lambda self, idea, d: next(odds))
+    assert sorted(f["verdict"] for f in go(ses, "test")["found"]) == ["held up"] * 3 + ["not sure"]
+
+
+def test_a_wrong_chart_doesnt_lose_the_idea(ses, tmp_path):
+    go(ses, "start", path=str(shop(tmp_path / "shop.csv")))
+    out = go(ses, "idea", **WEEKEND, chart={"type": "bar", "columns": {"nope": "team"}})
+    assert out["written_down"] == 1 and "without its chart" in out["chart_problem"]
+
+
+def test_rises_gives_a_size_in_real_units(ses, tmp_path):
+    g = np.random.default_rng(5)
+    km = g.gamma(3, 1.2, N)
+    go(ses, "start", path=str(write(tmp_path / "trips.csv", {"day": DAYS, "km": km, "minutes": 18 + 2.2 * km + g.normal(size=N)})))
+    out = go(ses, "idea", idea="Farther takes longer", sql="SELECT day, km, minutes FROM trips_open_rows", claim="rises", y="minutes", x="km")
+    size = float(out["open_rows"].split("about ")[1].split()[0])
+    assert abs(size - 2.2) < .1 and out["open_rows"].endswith("for each step of 1 in km")
