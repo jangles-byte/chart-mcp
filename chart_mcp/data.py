@@ -35,6 +35,10 @@ class DataError(ValueError):
     pass
 
 
+SEALED = ("A pattern hunt is running on that data, and part of its rows are locked until the test. Use the open rows "
+          "(chart_hunt says which dataset), or finish the hunt first.")
+
+
 def q(name: str) -> str:
     return '"' + str(name).replace('"', '""') + '"'
 
@@ -395,7 +399,11 @@ class Store:
     # ---- SQL from people and from Claude ---------------------------------
     BAD_FN = re.compile(r"^(read_|glob$|getenv|parquet_|sniff_|which_secret|duckdb_|pragma_|query$|query_table$|sql_auto|current_setting|set_config)", re.I)
 
-    def check_sql(self, sql: str) -> str:
+    def check_sql(self, sql: str, sealed=()) -> str:
+        return self.parse(sql, sealed)[0]
+
+    def parse(self, sql: str, sealed=()):
+        """A query that's safe to run, its syntax tree, and the datasets it reads. `sealed` ones are off limits to this caller."""
         sql = sql.strip().rstrip(";").strip()
         try:
             tree = json.loads(self.rows("SELECT json_serialize_sql(?)", [sql])[0][0])
@@ -424,14 +432,16 @@ class Store:
                     walk(v)
 
         walk(tree)
-        known = {k.lower() for k in self.sets} | ctes
+        known, shut = {k.lower() for k in self.sets} | ctes, {k.lower() for k in sealed}
+        if any(t.lower().startswith("_held_") for t in tables | ctes) or shut & {t.lower() for t in tables}:
+            raise DataError(SEALED)
         for t in tables:
             if t.lower() not in known:
                 raise DataError(f"No open dataset called {t!r}. Open ones: {', '.join(self.sets) or 'none'}.")
-        return sql
+        return sql, tree, tables - {t for t in tables if t.lower() in ctes}
 
-    def sql(self, sql, limit=200):
-        clean = self.check_sql(sql)
+    def sql(self, sql, limit=200, sealed=()):
+        clean = self.check_sql(sql, sealed)
         with self.lock:
             try:
                 cur = self.main.execute(f"SELECT * FROM ({clean}) LIMIT {int(limit) + 1}")

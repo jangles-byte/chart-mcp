@@ -20,7 +20,9 @@ Usual order: chart_status, chart_files to find a file, chart_open, chart_describ
 chart_look is how you see: it returns the real picture plus the exact numbers behind it. Look after every change and before
 saying anything about a chart. Never describe a chart you haven't looked at.
 Every chart has its own columns and controls: chart_types(type=...) lists them with their ranges.
-For patterns, use chart_patterns first. It checks each one on rows it held back. Say whether a pattern held up.
+For patterns, you do the looking and Chart-MCP is the referee. Start with chart_hunt BEFORE reading any rows: it locks part of them
+away. Explore the open rows, write each idea down with chart_idea, then chart_test checks them all once on the locked rows.
+Never call something a pattern unless it held up there. chart_patterns is a quick automatic scan, good for leads.
 Filters are lists like [{"col": "state", "op": "=", "value": "Ohio"}]. Ops: = != > >= < <= in, not in, between, contains, missing, present.
 To see what's inside one bar, slice or place, use chart_dig: it keeps that part and splits it by something finer, with a way back.
 To share findings, build a board: chart_board puts charts next to your own writing, and a note under the title. Write what the
@@ -74,6 +76,7 @@ def chart_status() -> str:
     """What's open right now: datasets, charts, the board, colours, and what was done recently."""
     s = call("state")
     return short({"datasets": [size(d) for d in s["datasets"]], "showing": {"view": s["view"], "dataset": s["ds"], "chart": s["open"]},
+                  **({"hunt": s["hunt"]} if s.get("hunt") else {}),
                   "charts": [{k: c[k] for k in ("id", "type", "ds", "fields", "title") if c[k]} for c in s["charts"].values()],
                   "board": s["board"], "board_filter": s["filter"], "colours": s["look"], "recently": [f"{a['who']} {a['text']}" for a in s["activity"][-8:]]})
 
@@ -119,6 +122,8 @@ def chart_describe(dataset: str | None = None, sample_rows: int = 5) -> str:
     d = next((d for d in s["datasets"] if d["id"] == (dataset or s["ds"])), None)
     if not d:
         raise ToolError("No such dataset. Open: " + (", ".join(d["id"] for d in s["datasets"]) or "nothing yet") + ".")
+    if d.get("locked"):
+        raise ToolError(f"{d['name']} is locked while a hunt runs. Read {s['hunt']['open']} instead.")
     out = columns(d)
     if sample_rows:
         out["sample"] = call("sql", {"sql": 'SELECT * FROM "' + d["id"].replace('"', '""') + '"', "limit": min(sample_rows, 50)})
@@ -223,8 +228,51 @@ def chart_numbers(chart: str | None = None, limit: int = 200) -> str:
 
 
 @app.tool()
+def chart_hunt(dataset: str | None = None, path: str | None = None, table: str | None = None, about: str | None = None, rows_belong_to: str | None = None, split_by: str | None = None, stop: bool = False) -> str:
+    """Start looking for patterns, properly. Give a file `path` (best, if it isn't open yet) or an open `dataset`. Chart-MCP locks about 40% of the rows away: the latest ones if there's a date, random ones if not. You get the rest as a new dataset to explore however you like. Call this before reading any rows.
+    `about` is what the person wants to know. `rows_belong_to` names the column whose rows hang together (customer, game, patient), so one of them can't sit on both sides. `split_by` picks the date column, or "random". `stop`=true gives up without testing."""
+    if stop:
+        return short(act("hunt", step="stop"))
+    r = act("hunt", step="start", path=path, table=table, ds=dataset, about=about, unit=rows_belong_to, split_by=split_by)
+    h, s = r["hunt"], call("state")
+    return short({"explore": columns(next(d for d in s["datasets"] if d["id"] == h["open"])), "locked": f"{h['locked']:,} rows: {h['how']}",
+                  **({"careful": "You had already read rows from this data, so the result will say so."} if r["seen"] else {}),
+                  **({"tested_before": r["before"]} if r["before"] else {}),
+                  "next": f"Explore {h['open']} with chart_sql, chart_make + chart_look and chart_patterns. Write ideas down with chart_idea as you go, drop the weak ones, then chart_test once."})
+
+
+@app.tool()
+def chart_idea(idea: str | None = None, sql: str | None = None, claim: str | None = None, y: str | None = None, when: str | None = None, x: str | None = None, value: float | None = None,
+               within: list[str] | None = None, unit: str | None = None, chart: dict | None = None, drop: str | None = None) -> str:
+    """Write down one pattern to be tested later on the locked rows. Say it in one plain sentence (`idea`), and as a query plus a claim that Chart-MCP can check by itself.
+    `sql`: one SELECT on the open dataset that gives the columns below. Make new columns here: weekday, ratios, lag() for yesterday, GROUP BY day. The same query runs on the locked rows later, so use no facts about single dates. No joins or unions. Keep a date column in the result if the data has dates.
+    `claim`: "higher" or "lower" (y on rows where the true/false column `when` is true), "rises" or "falls" (y as x goes up), "above" or "below" (the average of y against `value`).
+    `within`: columns to hold equal, to rule out another explanation. `unit`: the column whose rows hang together, if any.
+    `chart`: how to show it, {"type", "columns", "controls", "filter"} as in chart_make, on the dataset's own columns.
+    Example: idea="Orders are bigger on weekends", sql="SELECT day, amount, isodow(day) >= 6 AS weekend FROM shop_open_rows", claim="higher", y="amount", when="weekend".
+    The answer says how it looks in the open rows. Every idea raises the bar for all of them, so `drop`="i3" removes a weak one."""
+    if drop:
+        return short(act("hunt", step="drop", id=drop))
+    if not sql:
+        raise ToolError("An idea needs `sql`.")
+    return short(act("hunt", step="idea", idea=idea, sql=sql, claim=claim, y=y, when=when, x=x, value=value, within=within, unit=unit, chart=chart))
+
+
+@app.tool()
+def chart_test() -> str:
+    """Unlock the rows and test every idea written down, once. This ends the hunt and can't be repeated, so explore first. "held up" passed a bar that rises with the number of ideas, "not sure" would only have passed alone, "didn't hold" failed. Report all three honestly. Nothing holding up is a real answer."""
+    r = act("hunt", step="test")
+    for f in r["found"]:
+        c = f.pop("chart")
+        f.pop("kind"), f.pop("held")
+        if c:
+            f["chart_make"] = {k: v for k, v in (("type", c["type"]), ("columns", c["fields"]), ("controls", c["params"]), ("filter", c["filter"]), ("dataset", r["ds"])) if v}
+    return short(r)
+
+
+@app.tool()
 def chart_patterns(dataset: str | None = None, about: str | None = None, filter: list[dict] | None = None) -> str:
-    """Search the data for patterns: links between columns, trends, cycles, sudden shifts, odd points, groups that differ, one column leading another, clusters. Each comes with how strong it is, whether it held up on rows kept aside, and its chart. Nothing is drawn yet: pass a finding's `chart_make` straight to the chart_make tool to draw it, then chart_look. `about` narrows it to one column. Finding nothing is a real answer."""
+    """A quick automatic scan: links between columns, trends, cycles, sudden shifts, odd points, groups that differ, one column leading another, clusters. Each comes with how strong it is, whether it held up on rows kept aside, and its chart. Nothing is drawn yet: pass a finding's `chart_make` straight to the chart_make tool to draw it, then chart_look. `about` narrows it to one column. During a hunt, run it on the open rows for leads, then write the good ones down with chart_idea: what it says about its own check only covers the open rows."""
     got = call("find", {"ds": dataset, "target": about, "filter": filter}, timeout=240)
     for f in got["found"]:
         c = f.pop("chart")

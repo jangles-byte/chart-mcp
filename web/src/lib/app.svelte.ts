@@ -4,7 +4,7 @@ import { forget, framesFor, metaOf, type Chart } from '../core/render';
 import { buildLook, type Look, type LookChoice } from '../core/themes';
 
 export interface Dataset { id: string; name: string; rows: number; columns: any[]; sampled?: number; order: number;[k: string]: any }
-export interface State { charts: Record<string, Chart>; open: string | null; view: 'sheet' | 'chart' | 'board' | 'findings'; ds: string | null; board: { chart: string; w: number; h: number; text?: string }[]; board_title: string; board_note: string; filter: any[]; filter_from?: string; look: LookChoice; findings: any; rev: number; datasets: Dataset[]; activity: { who: string; text: string; at: number }[]; can_undo: boolean; can_redo: boolean }
+export interface State { charts: Record<string, Chart>; open: string | null; view: 'sheet' | 'chart' | 'board' | 'findings'; ds: string | null; board: { chart: string; w: number; h: number; text?: string }[]; board_title: string; board_note: string; filter: any[]; filter_from?: string; look: LookChoice; findings: any; hunt: any; rev: number; datasets: Dataset[]; activity: { who: string; text: string; at: number }[]; can_undo: boolean; can_redo: boolean }
 const quiet = new URLSearchParams(location.search).has('quiet');
 
 class App {

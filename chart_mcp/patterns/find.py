@@ -682,12 +682,13 @@ class Hunt:
                 best = (k, v, valley(Zb), m)
         if not best:
             return
+        # no p-value here: five shapes are tried and an empty stretch has to show on both sides, however many other things were tried
         k, v, v2, m = best
         lab = m.predict(np.clip((X[ok] - mid) / sd, -3, 3))
         c = int(np.argmax([np.ptp([np.median(X[ok][lab == i, j]) for i in range(k)]) / sd[j] for j in range(len(cols))]))
         lev = sorted(float(np.median(X[ok][lab == i, c])) for i in range(k))
         self.add("clumps", f"The rows fall into {k} natural groups, set apart mostly by {say(cols[c])} (around {', '.join(num(q) for q in lev[:-1])} and {num(lev[-1])}).",
-                 f"The space between groups is {1 - v:.0%} empty, {max(0, 1 - v2):.0%} {self.split}. {int(ok.sum()):,} rows.", 1e-6, 1 - v, v2 < .5, {"type": "groupsmap", "fields": {"cols": cols[:8]}, "params": {"k": k}})
+                 f"The space between groups is {1 - v:.0%} empty, {max(0, 1 - v2):.0%} {self.split}. {int(ok.sum()):,} rows.", 0.0, 1 - v, v2 < .5, {"type": "groupsmap", "fields": {"cols": cols[:8]}, "params": {"k": k}})
 
 
 def merge(hits):

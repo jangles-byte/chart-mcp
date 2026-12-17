@@ -2,12 +2,13 @@
 this one object through `act`, so each always sees what the other did. Held in memory only."""
 import copy
 import json
+import os
 import re
 import threading
 import time
 from pathlib import Path
 
-from .data import DataError
+from .data import SEALED, DataError
 
 MANIFEST = Path(__file__).parent / "web" / "manifest.json"
 UNDO_LIMIT = 200
@@ -30,15 +31,90 @@ class Session:
         self.s = {"charts": {}, "open": None, "view": "sheet", "ds": None, "board": [], "board_title": "Board", "board_note": "", "filter": [],
                   "look": {"ui": m["themes"][0]["id"], "chart": m["palettes"][0]["id"], "mode": "light", "custom": None},
                   "findings": None, "n": 0}
+        self.hunt = None             # the pattern hunt that's running, if any (patterns/referee.py)
+        self.tested, self.read = {}, set()      # ideas tried on each dataset so far, and which ones Claude has read rows from
         self.activity = []
         self.listeners = set()
         self.loop = None
         self.lock = threading.RLock()
 
     # ---- telling everyone ------------------------------------------------
-    def public(self):
-        return {**self.s, "rev": self.rev, "datasets": sorted(self.store.sets.values(), key=lambda d: d["order"]),
-                "activity": self.activity[-30:], "can_undo": bool(self.undo), "can_redo": bool(self.redo)}
+    def public(self, who="you"):
+        shut = self.sealed(who)
+        sets = [{**{k: d[k] for k in ("id", "name", "rows", "order")}, "columns": [], "locked": True} if d["id"] in shut else d for d in self.store.sets.values()]
+        found = self.s["findings"]
+        return {**self.s, "findings": None if found and found["ds"] in shut else found, "rev": self.rev, "datasets": sorted(sets, key=lambda d: d["order"]),
+                "hunt": self.hunt.public() if self.hunt else None, "activity": self.activity[-30:], "can_undo": bool(self.undo), "can_redo": bool(self.redo)}
+
+    # ---- what Claude may read while a hunt is on --------------------------
+    def mentions(self, d, ids):
+        """Was this dataset made out of any of these?"""
+        return bool(d.get("sql")) and any(re.search(rf'(?<![\w]){re.escape(i)}(?![\w])', d["sql"], re.I) for i in ids)
+
+    def sealed(self, who):
+        """Datasets holding the locked rows: the one being searched, the same file opened twice, and anything made from them."""
+        if who != "Claude" or not self.hunt or self.hunt.ds not in self.store.sets:
+            return set()
+        path = self.store.sets[self.hunt.ds]["path"]
+        out = {d["id"] for d in self.store.sets.values() if d["id"] == self.hunt.ds or path and d["path"] == path}
+        for d in sorted(self.store.sets.values(), key=lambda d: d["order"]):      # a dataset is always newer than what it was made from
+            if d["id"] != self.hunt.open and self.mentions(d, out):
+                out.add(d["id"])
+        return out
+
+    def may(self, who, *ids):
+        if self.sealed(who) & set(ids):
+            raise DataError(SEALED)
+
+    def roots(self, ds):
+        """A dataset and everything it was made from, by id and by file."""
+        out, d = {ds}, self.store.sets.get(ds)
+        if not d or self.hunt and ds == self.hunt.open:
+            return out
+        if d["path"]:
+            out.add(d["path"])
+        for o in self.store.sets.values():
+            if o["order"] < d["order"] and self.mentions(d, {o["id"]}):
+                out |= self.roots(o["id"])
+        return out
+
+    def reads(self, who, *ids):
+        """Claude is about to see rows of these. Refuse if they're locked; otherwise remember it."""
+        self.may(who, *ids)
+        if who == "Claude":
+            for i in ids:
+                self.read |= self.roots(i)
+
+    def behind(self, want):
+        """The datasets behind a picture or its numbers."""
+        view = want.get("view")
+        if view == "board":
+            return [self.s["charts"][b["chart"]]["ds"] for b in self.s["board"] if b["chart"] in self.s["charts"]]
+        if view and view != "chart":
+            return [self.s["ds"]] if self.s["ds"] else []
+        c = self.s["charts"].get(want.get("chart") or self.s["open"])
+        return [c["ds"]] if c else []
+
+    def check(self, a):
+        """Stop Claude's own actions from reaching locked rows through a side door."""
+        shut = self.sealed("Claude")
+        if not shut or a.get("do") == "hunt":
+            return
+        ids = {a.get(k) for k in ("ds", "left", "right")} | set(a.get("datasets") or [])
+        charts = [a.get("chart")] + [t.get("chart") for t in a.get("tiles") or []]
+        if a.get("do") in ("tweak", "dig", "rise", "copy", "delete", "pin") and not a.get("chart"):
+            charts.append(self.s["open"])
+        ids |= {self.s["charts"][c]["ds"] for c in charts if c in self.s["charts"]}
+        if a.get("do") in ("make", "select") and not a.get("ds"):
+            ids.add(self.s["ds"])
+        if a.get("sql"):
+            self.store.check_sql(a["sql"], shut)
+        if a.get("do") == "open" and os.path.realpath(os.path.expanduser(str(a.get("path")))) in {self.store.sets[i]["path"] for i in shut}:
+            raise DataError(SEALED)
+        if a.get("do") == "close":
+            ids.add(a.get("ds") if a.get("ds") != self.hunt.open else self.hunt.ds)
+        if ids & shut:
+            raise DataError(SEALED)
 
     def tell(self, event="state", data=None):
         msg = (event, data if data is not None else {"rev": self.rev})
@@ -206,8 +282,10 @@ class Session:
         fn = getattr(self, "do_" + str(kind), None)
         if not fn:
             raise DataError(f"Unknown action {kind!r}.")
+        if who == "Claude":
+            self.check(a)
         before, self.did = copy.deepcopy(self.s), None
-        quiet = kind in ("view", "undo", "redo", "select")
+        quiet = kind in ("view", "undo", "redo", "select", "hunt")
         # dragging one slider is one undo step, not fifty
         merge = kind == "tweak" and self.undo and self.undo[-1][1] == (kind, a.get("chart"), tuple(sorted((a.get("params") or {})))) and time.time() - self.undo[-1][2] < 1.5
         out = fn(a, who) or {}
@@ -266,8 +344,84 @@ class Session:
         sql = " UNION ALL BY NAME ".join(f"SELECT *, {lit(d['name'])} AS {q('from file')} FROM {q(d['id'])}" for d in sets)
         return self.do_derive({"sql": sql, "name": a.get("name") or "stacked"}, who)
 
+    # ---- pattern hunts -----------------------------------------------------
+    def do_hunt(self, a, who):
+        """One hunt: start (locks rows away), idea, drop, test (breaks the lock once), stop."""
+        from .patterns.referee import Hunt
+        step = a.get("step")
+        if step == "start":
+            if self.hunt:
+                raise DataError("A hunt is already running. Test its ideas or stop it first.")
+            if a.get("path"):
+                got = self.store.same(a["path"]) or self.store.open(a["path"], a.get("table"))
+                if len(got) > 1:
+                    raise DataError("That file holds several tables. Name one with `table`: " + ", ".join(d["name"] for d in got))
+                ds = got[0]
+            else:
+                ds = self.store.get(a.get("ds") or self.s["ds"])
+            roots = self.roots(ds["id"])
+            self.hunt = Hunt(self.store, ds, who, a.get("about"), a.get("unit"), a.get("split_by"), bool(roots & self.read), max((self.tested.get(r, 0) for r in roots), default=0))
+            self.s.update(ds=self.hunt.open, open=None, view="findings", filter=[])
+            self.log(who, f"started looking for patterns in {ds['name']}")
+            return {"hunt": self.hunt.public(), "seen": self.hunt.seen, "before": self.hunt.before}
+        h = self.hunt
+        if not h:
+            raise DataError("No hunt is running. Start one first.")
+        if step == "idea":
+            chart = None
+            if a.get("chart"):
+                c, ds = a["chart"], self.store.get(h.open)
+                t = self.charts_by_id.get(c.get("type"))
+                if not t:
+                    raise DataError(f"No chart type {c.get('type')!r}.")
+                fields = self.defaults_only(t, ds, c.get("columns") or {})
+                self.engine.where(ds["id"], c.get("filter"))
+                chart = {"type": t["id"], "fields": fields, "params": self.params(t, c.get("controls")), "marks": [], "filter": c.get("filter") or []}
+            out = h.add(a, chart)
+            self.log(who, f"wrote down an idea: {h.ideas[-1]['text']}")
+            return out
+        if step == "drop":
+            if not any(i["id"] == a.get("id") for i in h.ideas):
+                raise DataError(f"No idea {a.get('id')!r}.")
+            h.ideas = [i for i in h.ideas if i["id"] != a["id"]]
+            return {"written_down": len(h.ideas)}
+        if step == "test":
+            r = h.settle()
+            for k in self.roots(h.ds):
+                self.tested[k] = max(self.tested.get(k, 0), r["tried"])
+            self._end_hunt()
+            self.s["findings"], self.s["view"] = r, "findings"
+            self.log(who, f"tested {len(r['found'])} ideas: {sum(f['held'] for f in r['found'])} held up")
+            return r
+        if step == "stop":
+            self._end_hunt()
+            self.log(who, "stopped looking for patterns")
+            return {"stopped": True}
+        raise DataError("A hunt takes the steps start, idea, drop, test and stop.")
+
+    def _end_hunt(self):
+        """Charts drawn from the open rows now show every row."""
+        h, self.hunt = self.hunt, None
+        h.drop()
+        if h.ds in self.store.sets:
+            for c in self.s["charts"].values():
+                if c["ds"] == h.open:
+                    c["ds"] = h.ds
+        if h.open in self.store.sets:
+            self.store.close(h.open)
+        self.engine.forget()
+        self.undo.clear(), self.redo.clear()
+        if self.s["ds"] == h.open:
+            self.s["ds"] = h.ds
+        self._heal()
+
     def do_close(self, a, who):
         d = self.store.get(a["ds"])
+        if self.hunt and d["id"] in (self.hunt.ds, self.hunt.open):
+            self._end_hunt()
+            if d["id"] not in self.store.sets:
+                self.log(who, "stopped looking for patterns")
+                return
         self.store.close(d["id"])
         self.engine.forget()
         for k in [k for k, c in self.s["charts"].items() if c["ds"] == d["id"]]:

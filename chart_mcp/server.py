@@ -40,6 +40,10 @@ def to_json(o):
     raise TypeError(type(o).__name__)
 
 
+def caller(req):
+    return "Claude" if req.headers.get("x-chart-mcp-caller") == "claude" else "you"
+
+
 def gaps(o):
     if isinstance(o, dict):
         return {k: gaps(v) for k, v in o.items()}
@@ -87,14 +91,14 @@ def build(port=PORT):
         return run
 
     async def state(req):
-        return J(session.public())
+        return J(session.public(caller(req)))
 
     async def browse(req, b):
         return J(await run_in_threadpool(files.browse, b.get("path"), b.get("query", "")))
 
     async def act(req, b):
-        who = "Claude" if req.headers.get("x-chart-mcp-caller") == "claude" else "you"
-        slow = b.get("do") in ("open", "derive", "join", "stack", "select", "tweak", "make", "dig")
+        who = caller(req)
+        slow = b.get("do") in ("hunt", "open", "derive", "join", "stack", "select", "tweak", "make", "dig")
         return J(await run_in_threadpool(session.act, b, who) if slow else session.act(b, who))
 
     async def frames(req, b):
@@ -112,16 +116,21 @@ def build(port=PORT):
         return J(await run_in_threadpool(work))
 
     async def suggest(req, b):
+        session.may(caller(req), b["ds"])
         return J(await run_in_threadpool(session.suggest, b["ds"], b.get("family")))
 
     async def ways(req, b):
+        session.may(caller(req), *session.behind(b))
         return J({"ways": await run_in_threadpool(session.ways, b.get("chart"), b.get("into"))})
 
     async def sql(req, b):
-        return J(await run_in_threadpool(store.sql, b["sql"], min(int(b.get("limit", 200)), 5000)))
+        who = caller(req)
+        session.reads(who, *(store.parse(b["sql"], session.sealed(who))[2] if who == "Claude" else ()))
+        return J(await run_in_threadpool(store.sql, b["sql"], min(int(b.get("limit", 200)), 5000), session.sealed(who)))
 
     async def find(req, b):
         from .patterns.find import find_patterns
+        session.reads(caller(req), b.get("ds") or session.s["ds"])
         session.tell("busy", {"text": "Looking for patterns"})
         try:
             r = await run_in_threadpool(find_patterns, engine, b.get("ds") or session.s["ds"], b.get("target"), b.get("filter"))
@@ -131,11 +140,12 @@ def build(port=PORT):
         if b.get("show", True):
             session.s["view"] = "findings"
         session.rev += 1
-        session.log("Claude" if req.headers.get("x-chart-mcp-caller") == "claude" else "you", "looked for patterns")
+        session.log(caller(req), "looked for patterns")
         session.tell()
         return J(r)
 
     async def look(req, b):
+        session.reads(caller(req), *session.behind(b))
         png, details = await looker.shoot(b)
         return Response(png, media_type="image/png", headers={"x-chart-mcp-details": json.dumps(details)[:30000].encode("ascii", "replace").decode()})
 
@@ -170,11 +180,13 @@ def build(port=PORT):
     async def export(req, b):
         kinds = (".png", ".svg", ".html") if b.get("view") == "board" else (".png", ".svg", ".csv", ".html")
         path = allowed(b["path"], kinds)        # refuse before drawing anything
+        session.reads(caller(req), *session.behind(b))
         ext = Path(path).suffix.lower()
         data, _ = await looker.shoot({"chart": b.get("chart"), "view": b.get("view"), "as": ext[1:], "numbers": bool(b.get("numbers")), "by": str(b.get("by") or "")[:80]})
         return J(await run_in_threadpool(write, path, data))
 
     async def numbers(req, b):
+        session.reads(caller(req), *session.behind(b))
         text, _ = await looker.shoot({"chart": b.get("chart"), "as": "json", "limit": min(int(b.get("limit", 200)), 5000)})
         return Response(text, media_type="application/json")
 
