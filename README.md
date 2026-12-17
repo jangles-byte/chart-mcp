@@ -1,12 +1,12 @@
 # Chart-MCP
 
+![Chart-MCP in use: the chart wall, 3D charts, a globe, flows, forecasts and a board built by Claude](https://github.com/user-attachments/assets/47132c2f-2757-4f6a-af0e-87fa7d29399c)
+
 **Open your data and see it every way it can be drawn.** Chart-MCP reads files on your own computer, draws every chart they can make, finds patterns and checks them. AI agents can drive it over MCP and see the same pictures you do.
 
 It runs on your machine. It uploads nothing, needs no account or key, and saves nothing unless you export it.
 
 > **Free to use, not to sell.** Use it for yourself, for study, for hobby projects, or at a school or nonprofit. You can't sell it, build it into a product, or use it commercially. See [Licence](#licence).
-
-https://github.com/user-attachments/assets/2fd62bca-2c53-41b5-81b3-6e3bdeb35d4d
 
 ![The sheet: every chart one file can make, best first](docs/sheet.png)
 
