@@ -6,6 +6,8 @@ It runs on your machine. It uploads nothing, needs no account or key, and saves 
 
 > **Free to use, not to sell.** Use it for yourself, for study, for hobby projects, or at a school or nonprofit. You can't sell it, build it into a product, or use it commercially. See [Licence](#licence).
 
+https://github.com/user-attachments/assets/2fd62bca-2c53-41b5-81b3-6e3bdeb35d4d
+
 ![The sheet: every chart one file can make, best first](docs/sheet.png)
 
 | One chart, with its sliders | Patterns, each checked on held-back rows |
@@ -16,7 +18,7 @@ It runs on your machine. It uploads nothing, needs no account or key, and saves 
 
 ![Twelve of the 217 chart types](docs/kinds.png)
 
-All data in these pictures is invented.
+All data in the video and pictures is invented.
 
 ## Start
 
